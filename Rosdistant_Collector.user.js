@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.3.1
+// @version      1.3.2
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -18,7 +18,7 @@
   const isBook=location.hostname==='edu.rosdistant.ru' && (/^\/mod\/(?:resource|url|book|page)\/view\.php$/.test(location.pathname)||/^\/pluginfile\.php\/\d+\/(?:mod_resource|mod_imscp)\/content\//.test(location.pathname));
   if(!isProjectiva&&!isScorm&&!isBook&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.3.1';
+  const ORIGIN = location.origin, VERSION = '1.3.2';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -261,7 +261,7 @@
   }
   const panel=document.createElement('div'); panel.id='rdc-panel';
   panel.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:310px;max-width:90vw;background:#142236;color:#fff;border:1px solid #53677e;border-radius:12px;padding:14px;box-shadow:0 6px 24px #0005;font:14px/1.45 Arial,sans-serif;';
-  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.3.1</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
+  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.3.2</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
   // Panel is attached only in the main collector mode.
   for(const b of panel.querySelectorAll('button')) b.style.cssText='cursor:pointer;border:0;border-radius:6px;padding:7px 10px;background:#dce7f3;color:#142236;font:600 12px Arial;';
   const $=id=>panel.querySelector('#rdc-'+id), status=t=>{$('status').textContent=t;};
@@ -582,8 +582,25 @@
     if(path.startsWith(prefix+'/issues/')&&/^\d+$/.test(path.slice((prefix+'/issues/').length)))return 'issue';
     return null;
   }
+  function cleanProjectText(raw){
+    // Escaped HTML option labels are not task cards. Remove markup-only lines.
+    const lines=String(raw||'').split('\n').filter(line=>!/<(?:div|svg|path|rect|span|p|option)\b[^>]*>/i.test(line));
+    return lines.join('\n');
+  }
+  function projectReady(raw,kind,hasNav){
+    const t=String(raw||'').trim();
+    if(!t||/^(?:загрузка|loading|подождите)[.…\s]*$/i.test(t))return false;
+    if(/^(?:404|403)\b|страница не найдена|доступ запрещ[её]н/i.test(t))return true;
+    if(!hasNav)return false;
+    if(kind==='dashboard')return /текущая оценка|мои задачи|ближайшее событие/i.test(t);
+    if(kind==='project')return /описание|цели проекта|статус защиты/i.test(t);
+    if(kind==='issues')return /список задач|нет задач|создание задачи|бэклог/i.test(t);
+    // A genuinely empty board can have little text and dynamic counters.
+    if(kind==='board')return true;
+    return t.length>30;
+  }
   function projectivaCollector(){
-    const KEY='rdc_proektiva_run_131',MAX=50,TTL=15*60*1000;
+    const KEY='rdc_proektiva_run_132',MAX=50,TTL=15*60*1000;
     let state=null,active=false,stopped=false;
     const p=document.createElement('div');p.id='rdc-panel';p.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:330px;max-width:90vw;background:#142236;color:white;border:1px solid #53677e;border-radius:12px;padding:14px;font:14px/1.45 Arial;';
     p.innerHTML='<b>Проектива — сбор v'+VERSION+'</b><p id="rdc-msg" style="white-space:pre-wrap">Открой свой проект или панель управления.</p><button id="rdc-auto">Собрать автоматически</button> <button id="rdc-stop-p" disabled>Стоп</button> <button id="rdc-add">Добавить страницу</button> <button id="rdc-export">Скачать JSON</button> <button id="rdc-clear">Очистить</button><p style="font-size:11px">Только свой проект, доска и бэклог. Страницы открываются в этой вкладке. Ничего не создаётся и не отправляется.</p>';
@@ -593,7 +610,7 @@
     function empty(id=null){return {version:VERSION,mode:'Proektiva',projectId:id,startedAt:new Date().toISOString(),expires:Date.now()+TTL,queue:[],pages:[],errors:[],omitted:[],running:false,expected:null};}
     function load(){try{const x=JSON.parse(sessionStorage.getItem(KEY)||'null');if(x&&x.version===VERSION&&Array.isArray(x.pages)&&Array.isArray(x.queue)&&Array.isArray(x.errors)&&Array.isArray(x.omitted))return x;}catch{}return null;}
     function persist(){try{sessionStorage.setItem(KEY,JSON.stringify(state));return true;}catch{msg('Не удалось сохранить состояние между страницами. Скачай частичный отчёт.');return false;}}
-    function visible(node){if(!node||node.closest('#rdc-panel,[hidden],[aria-hidden="true"],select,option'))return false;return !!node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden'&&getComputedStyle(node).display!=='none';}
+    function visible(node){if(!node||node.closest('#rdc-panel,[hidden],[aria-hidden="true"],select,option,template'))return false;return !!node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden'&&getComputedStyle(node).display!=='none';}
     function pagePath(){return location.pathname.replace(/\/+$/,'')||'/';}
     function discoverId(){
       for(const a of document.querySelectorAll('a[href]')){
@@ -603,9 +620,25 @@
       }
       return null;
     }
-    function snapshot(id){
-      const body=document.body,raw=body.innerText||'',panelText=p.innerText||'';
-      const text=clean(raw.replace(panelText,'')).slice(0,200000),links=[],files=[],headings=[],tables=[],controls=[];
+    function readBody(){
+      let raw=(document.body?.innerText||'').replace(p.innerText||'','');
+      // Ignore task creation/edit forms, not task cards or read-only content.
+      for(const form of document.querySelectorAll('form,[role="dialog"],[aria-modal="true"]')){
+        if(!visible(form))continue;
+        const t=form.innerText||'';
+        if(t&&/(?:создание задачи|редактирование задачи|название задачи[\s\S]*описание задачи)/i.test(t))raw=raw.replace(t,'');
+      }
+      raw=cleanProjectText(raw);
+      // The observed backlog renders a trailing creation form even with no task rows.
+      if(projectRoute(pagePath(),state?.projectId)==='issues'){
+        const marker=raw.match(/(?:^|\n)\s*создание задачи\s*\n\s*название задачи\s*\n/i);
+        if(marker&&/планируемая дата завершения задачи/i.test(raw.slice(marker.index)))raw=raw.slice(0,marker.index);
+      }
+      return clean(raw);
+    }
+    function snapshot(id,section=null){
+      const body=document.body,raw=readBody();
+      const text=raw.slice(0,200000),links=[],files=[],headings=[],tables=[],controls=[];
       for(const a of body.querySelectorAll('a[href]')){
         if(!visible(a))continue;
         const u=urlOf(a.getAttribute('href'));if(!u)continue;
@@ -630,19 +663,23 @@
         if(label&&!controls.includes(label))controls.push(label);
       }
       const signals=text.split('\n').filter(x=>/срок|дедлайн|защит|аттестац|оценк|балл|руководител|команд|участник|задач|результат|статус|приоритет|проектн/i.test(x)).slice(0,250);
-      return {url:ORIGIN+pagePath(),kind:projectRoute(pagePath(),id)||'manual',title:clean(document.title),text,headings,tables,links,files,controls,signals,capturedAt:new Date().toISOString(),possiblyTruncated:text.length>=200000};
+      const kind=section||projectRoute(pagePath(),id)||'manual';
+      const taskLinks=links.filter(x=>x.kind==='issue');
+      const explicitEmpty=/нет задач|задачи отсутствуют|список пуст|ничего не найдено|нет карточек/i.test(text);
+      const boardColumns=kind==='board'?text.split('\n').filter(x=>/^(?:бэклог|к выполнению|в работе|на проверке|готово|выполнено|завершено|новые|to do|in progress|done)(?:\s*\d+)?$/i.test(x.trim())):[];
+      return {url:ORIGIN+pagePath(),kind,section,title:clean(document.title),text,headings,tables,links,files,controls,signals,taskLinks,explicitEmpty,boardColumns,contentUnverified:kind==='board'&&!explicitEmpty&&!taskLinks.length&&!boardColumns.length,capturedAt:new Date().toISOString(),possiblyTruncated:text.length>=200000};
     }
     function save(){
       if(!state||!state.pages.length&&!state.errors.length){msg('Нет данных для выгрузки.');return;}
-      const required=['dashboard','project','board','issues'];
+      const required=['dashboard','project','board','issues','project_tasks'];
       const got=new Set(state.pages.map(x=>x.kind));
-      const payload={version:VERSION,mode:'Proektiva',projectId:state.projectId,exportedAt:new Date().toISOString(),pages:state.pages,errors:state.errors,omitted:state.omitted,coverage:{required,read:required.filter(x=>got.has(x)),missing:required.filter(x=>!got.has(x)),taskDetails:state.pages.filter(x=>x.kind==='issue').length,queuedButNotRead:state.queue.slice(),complete:required.every(x=>got.has(x))&&!state.errors.length&&!state.omitted.length&&!state.queue.length},limitations:['Собран только видимый текст открытых страниц и ссылки своего проекта.','Карточки без ссылок, скрытые вкладки, пагинация и модальные окна могут потребовать ручного открытия.','Документы перечислены ссылками; никакие формы не отправляются.']};
+      const payload={version:VERSION,mode:'Proektiva',projectId:state.projectId,exportedAt:new Date().toISOString(),pages:state.pages,errors:state.errors,omitted:state.omitted,coverage:{required,read:required.filter(x=>got.has(x)),missing:required.filter(x=>!got.has(x)),taskDetails:state.pages.filter(x=>x.kind==='issue').length,queuedButNotRead:state.queue.slice(),complete:required.every(x=>got.has(x))&&!state.errors.length&&!state.omitted.length&&!state.queue.length&&!state.pages.some(x=>x.contentUnverified),unverifiedSections:state.pages.filter(x=>x.contentUnverified).map(x=>x.kind)},limitations:['Собран только видимый текст открытых страниц и ссылки своего проекта.','Карточки без ссылок, скрытые вкладки, пагинация и модальные окна могут потребовать ручного открытия. Пустая или короткая доска не подтверждает отсутствие задач.','Документы перечислены ссылками; никакие формы не отправляются.']};
       const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),u=URL.createObjectURL(blob),a=document.createElement('a');
       a.href=u;a.download='Proektiva_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
       msg('Выгружено страниц: '+state.pages.length+'\nПропущенные основные разделы: '+payload.coverage.missing.length+'\nОшибок: '+state.errors.length+'\nСкачивание JSON запущено.');
     }
     function put(page){
-      const existing=state.pages.findIndex(x=>x.url===page.url&&x.text===page.text);
+      const existing=state.pages.findIndex(x=>x.url===page.url&&x.kind===page.kind&&x.text===page.text);
       if(existing>=0)state.pages[existing]=page;
       else if(state.pages.length<MAX)state.pages.push(page);
       else state.omitted.push({url:page.url,reason:'Лимит страниц'});
@@ -658,14 +695,52 @@
     }
     async function waitReady(){
       let last='',stable=0;
+      const kind=projectRoute(pagePath(),state?.projectId);
       for(let i=0;i<60&&!stopped;i++){
         await sleep(500);
-        const raw=(document.body?.innerText||'').replace(p.innerText||'','').trim();
-        if(raw.length>150&&raw===last&&!/^\s*(загрузка|loading)\s*$/i.test(raw))stable++;else stable=0;
+        const raw=readBody();
+        const hasNav=!!discoverId()||/мой проект[\s\S]*доска проекта/i.test(raw);
+        if(raw===last)stable++;else stable=0;
         last=raw;
-        if(stable>=4&&i>=5)return true;
+        if(projectReady(raw,kind,hasNav)&&((stable>=3&&i>=5)||i>=18))return true;
       }
+      // Do not discard a loaded but ambiguous board. Capture it with a warning instead.
+      if(!stopped&&kind==='board'&&readBody().length>0&&discoverId())return true;
       return false;
+    }
+    async function captureProjectTasks(){
+      if(stopped||pagePath()!=='/projects/'+state.projectId)return;
+      const candidates=[...document.querySelectorAll('[role="tab"],button,a[href],div,span')].filter(n=>{
+        if(!visible(n)||n.closest('form,[role="dialog"],[aria-modal="true"]')||!/^задачи$/i.test(clean(n.innerText)))return false;
+        if(n.tagName==='BUTTON'&&(n.type==='submit'||n.disabled))return false;
+        if(n.tagName==='A'){
+          const u=urlOf(n.getAttribute('href'));
+          if(!u||u.search||u.pathname!==pagePath())return false;
+        }
+        if(!n.matches('[role="tab"],button,a[href]')&&getComputedStyle(n).cursor!=='pointer')return false;
+        return true;
+      });
+      // Only a unique, read-only tab with exactly the observed label.
+      const unique=candidates.filter(n=>!candidates.some(m=>m!==n&&n.contains(m)));
+      if(unique.length!==1){
+        state.omitted.push({url:ORIGIN+pagePath(),reason:'Вкладка «Задачи» не определена однозначно; открой её вручную и нажми «Добавить страницу».'});return;
+      }
+      const tab=unique[0],before=readBody();
+      tab.click();
+      let after=before,stable=0;
+      for(let i=0;i<24&&!stopped;i++){
+        await sleep(500);
+        if(pagePath()!=='/projects/'+state.projectId){
+          state.omitted.push({reason:'Вкладка «Задачи» изменила маршрут; автоматический сбор вкладки прекращён.'});return;
+        }
+        const now=readBody();stable=now===after?stable+1:0;after=now;
+        if(i>=4&&stable>=3&&after!==before)break;
+      }
+      if(stopped)return;
+      if(after===before&&tab.getAttribute('aria-selected')!=='true'){
+        state.omitted.push({url:ORIGIN+pagePath(),reason:'Не подтверждено открытие вкладки «Задачи»; нужна ручная проверка.'});return;
+      }
+      const page=snapshot(state.projectId,'project_tasks');put(page);enqueue(page);
     }
     function buttons(on){el('auto').disabled=on;el('stop-p').disabled=!on;el('clear').disabled=on;el('add').disabled=on;}
     function finish(){
@@ -696,7 +771,7 @@
         if(!state.projectId){state.errors.push({url:ORIGIN+pagePath(),error:'Не найдена видимая ссылка «Мой проект». Открой панель управления.'});finish();return;}
         if(!projectRoute(pagePath(),state.projectId)){state.errors.push({url:ORIGIN+pagePath(),error:'Текущая страница не относится к своему проекту'});finish();return;}
         const page=snapshot(state.projectId);
-        if(/страница не найдена|доступ запрещ[её]н|нет доступа|^404\b/i.test(page.text)){state.errors.push({url:page.url,error:'Страница недоступна'});}else{put(page);enqueue(page);}
+        if(/страница не найдена|доступ запрещ[её]н|нет доступа|^404\b/i.test(page.text)){state.errors.push({url:page.url,error:'Страница недоступна'});}else{put(page);enqueue(page);if(page.kind==='project')await captureProjectTasks();}
         // Core paths are grounded by the observed navigation links, not guessed identifiers.
         next();
       }catch(e){state.errors.push({url:ORIGIN+pagePath(),error:clean(e.message||e)});finish();}
@@ -712,7 +787,14 @@
       if(!state)state=empty();
       const id=discoverId()||state.projectId;
       if(!id||!projectRoute(pagePath(),id)){msg('Открой раздел своего проекта.');return;}
-      state.projectId=id;put(snapshot(id));persist();msg('Сохранено страниц: '+state.pages.length);
+      state.projectId=id;
+      const selected=[...document.querySelectorAll('[role="tab"][aria-selected="true"],[aria-current="page"]')].find(x=>visible(x)&&/^задачи$/i.test(clean(x.innerText)));
+      const section=pagePath()==='/projects/'+id&&(selected||confirm('Ты сейчас на открытой вкладке «Задачи»? Нажми ОК только для вкладки задач.'))?'project_tasks':null;
+      put(snapshot(id,section));
+      if(section==='project_tasks')state.omitted=state.omitted.filter(x=>!/вкладк[аиу].*задачи/i.test(x.reason||''));
+      const path=ORIGIN+pagePath();
+      state.errors=state.errors.filter(x=>x.url!==path);
+      persist();msg('Сохранено страниц: '+state.pages.length);
     };
     el('export').onclick=save;
     el('clear').onclick=()=>{if(confirm('Очистить локальную выгрузку?')){state=empty();persist();msg('Список очищен.');}};
