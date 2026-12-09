@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.1.0
-// @description  Чтение курсов, заданий и оценок; локальный экспорт JSON без отправки данных.
+// @version      1.2.0
+// @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
+// @match        https://proektiva.tltsu.ru/*
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/main/Rosdistant_Collector.user.js
 // @downloadURL  https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/main/Rosdistant_Collector.user.js
@@ -11,12 +12,17 @@
 // ==/UserScript==
 (() => {
   'use strict';
-  if (window.top !== window.self || !location.pathname.startsWith('/my/study')) return;
+  if(window.top!==window.self)return;
+  const isProjectiva=location.hostname==='proektiva.tltsu.ru';
+  const isScorm=location.hostname==='edu.rosdistant.ru' && (/^\/mod\/scorm\/(?:view|player)\.php$/.test(location.pathname)||/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(location.pathname));
+  if(!isProjectiva&&!isScorm&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.1.0';
+  const ORIGIN = location.origin, VERSION = '1.2.0';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
-  const LIMIT = 300;
+  const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
+  const FILE_EXT = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|csv|odt|ods|rtf|ipynb|py|java|cpp|sql|png|jpe?g|webp|gif|html?|css|js|mp3|wav|m4a|m4b|aac|ogg|oga|opus|flac|wma|aiff?|amr|mpga|webm|vtt|srt|epub|djvu)$/i;
+  const LIMIT = 700, SUPPLEMENT_LIMIT=100;
   let controller = null, report = null, running = false, done = 0, archive = null;
   const clean = s => String(s || '').replace(/\u00a0/g,' ').replace(/[\t ]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').replace(/[\w.+-]+@[\w.-]+\.[a-zа-я]{2,}/gi,'[email скрыт]').trim();
   function urlOf(s, base = location.href) { try { const u = new URL(s,base); return u.origin === ORIGIN && /^https:$/.test(u.protocol) ? u : null; } catch { return null; } }
@@ -37,15 +43,72 @@
     for (const k of [...copy.searchParams.keys()]) if (!['id','chapterid','forcedownload'].includes(k)) copy.searchParams.delete(k);
     return copy.href;
   }
-  function attachments(el,base) {
-    const out = new Map();
-    for (const a of el.querySelectorAll('a[href]')) {
-      const u=urlOf(a.getAttribute('href'),base); if (!u) continue;
-      if (!/\/(?:pluginfile|draftfile|file)\.php(?:\/|$)/i.test(u.pathname) && !/\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|csv|odt|rtf|ipynb|py|java|cpp|sql|png|jpe?g)$/i.test(u.pathname)) continue;
-      if (/\/draftfile\.php|\/user\/|\/private\//i.test(u.pathname)) continue;
-      const link=safeLink(u); out.set(link,{name:clean(a.textContent || a.getAttribute('title') || u.pathname.split('/').pop()),url:link});
+  function publicLink(raw,base){
+    if(!raw)return null;
+    try{
+      const u=new URL(raw,base);if(!/^https?:$/.test(u.protocol)||u.username||u.password)return null;
+      if(u.origin===ORIGIN)return safeLink(u);
+      // Do not export query tokens, SSO assertions, or fragments on external services.
+      u.search='';u.hash='';return u.href;
+    }catch{return null;}
+  }
+  function attachments(el,base){
+    const out=new Map();
+    for(const a of el.querySelectorAll('a[href], audio[src], audio source[src], video[src], video source[src], object[data], embed[src], iframe[src], img[src]')){
+      const raw=a.getAttribute('href')||a.getAttribute('src')||a.getAttribute('data');if(!raw)continue;
+      let u;try{u=new URL(raw,base);}catch{continue;}
+      if(!/^https?:$/.test(u.protocol)||/\/(?:draftfile\.php|user\/|private\/)/i.test(u.pathname))continue;
+      if(!/\/(?:pluginfile|file)\.php(?:\/|$)/i.test(u.pathname)&&!FILE_EXT.test(u.pathname)&&!/\.(?:mp4|mov|avi|mkv|m4v)$/i.test(u.pathname))continue;
+      if(a.tagName==='IMG'&&!fileRoute(urlOf(raw,base)))continue;
+      const link=publicLink(raw,base);if(!link)continue;
+      let filename;try{filename=decodeURIComponent(u.pathname.split('/').pop());}catch{filename=u.pathname.split('/').pop();}
+      out.set(link,{name:clean(a.textContent||a.getAttribute('title')||a.getAttribute('alt')||filename),url:link,external:u.origin!==ORIGIN});
     }
     return [...out.values()];
+  }
+  function references(el,base){
+    const out=new Map();
+    for(const a of el.querySelectorAll('a[href],iframe[src],embed[src],object[data]')){
+      const raw=a.getAttribute('href')||a.getAttribute('src')||a.getAttribute('data');
+      const u=publicLink(raw,base);if(!u)continue;
+      const parsed=new URL(u);
+      if(parsed.origin!==ORIGIN&&!/logout|login|oauth|sso|token|password/i.test(parsed.pathname)){
+        out.set(u,{name:clean(a.textContent||a.getAttribute('title')||parsed.hostname).slice(0,400),url:u});
+      }
+    }
+    return [...out.values()];
+  }
+  const timePattern=/срок|дедлайн|до какого|доступн[а-яё]* до|открыт[а-яё]* с|закрыт[а-яё]*|допуск|попыт[а-яё]*|ограничен|проходн[а-яё]*|минимальн[а-яё]*|сессия заканчивается|deadline|due date|opens:|closes:|time limit|attempts allowed/i;
+  function conditions(txt){
+    return [...new Set(String(txt||'').split('\n').map(x=>x.trim()).filter(x=>x&&timePattern.test(x)))].slice(0,200);
+  }
+  function pageData(doc,base){
+    const el=area(doc),value=textOf(el,180000);
+    return {title:clean(doc.querySelector('h1')?.textContent||doc.title),text:value,tables:tableData(el),attachments:attachments(el,base),externalLinks:references(el,base),conditions:conditions(value),timestamps:[...el.querySelectorAll('time[datetime]')].slice(0,200).map(t=>({text:clean(t.textContent),datetime:t.getAttribute('datetime')})),possiblyTruncated:value.length>=180000};
+  }
+  function extraLinks(doc,base,root){
+    const out=new Set();
+    if(!['forum','book','glossary'].includes(root.type))return [];
+    for(const a of area(doc).querySelectorAll('a[href]')){
+      const u=urlOf(a.getAttribute('href'),base);if(!u)continue;
+      let q;
+      if(root.type==='forum'&&u.pathname==='/mod/forum/discuss.php'&&/^\d+$/.test(u.searchParams.get('d')||''))q='d='+u.searchParams.get('d');
+      else if(root.type==='book'&&u.pathname==='/mod/book/view.php'&&idOf(u)===root.id&&/^\d+$/.test(u.searchParams.get('chapterid')||''))q='id='+root.id+'&chapterid='+u.searchParams.get('chapterid');
+      else if(['forum','glossary'].includes(root.type)&&u.pathname==='/mod/'+root.type+'/view.php'&&idOf(u)===root.id&&/^\d+$/.test(u.searchParams.get('page')||''))q='id='+root.id+'&page='+u.searchParams.get('page');
+      if(q)out.add(ORIGIN+u.pathname+'?'+q);
+    }
+    return [...out];
+  }
+  function filenameOf(r,u){
+    const disp=r.headers.get('content-disposition')||'';
+    const utf=disp.match(/filename\*=UTF-8''([^;]+)/i);
+    if(utf)try{return decodeURIComponent(utf[1].trim());}catch{}
+    const plain=disp.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+    if(plain)return (plain[1]||plain[2]).trim();
+    if(fileRoute(u))try{return decodeURIComponent(u.pathname.split('/').pop());}catch{return u.pathname.split('/').pop();}
+    const mime=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();
+    const ext={'application/pdf':'pdf','application/zip':'zip','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','audio/mpeg':'mp3','audio/wav':'wav','audio/ogg':'ogg','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx','text/plain':'txt'}[mime]||'bin';
+    return 'Учебный материал.'+ext;
   }
   function courseContext(a) {
     let best = clean(a.textContent); let p=a.parentElement;
@@ -72,7 +135,7 @@
     const found=new Map(); const el=area(doc);
     for (const a of el.querySelectorAll('a[href]')) {
       const u=urlOf(a.getAttribute('href'),base); const id=idOf(u); const type=u?.pathname.match(/^\/mod\/([a-z0-9_]+)\/view\.php$/)?.[1];
-      if (!id || !type || !TYPES.has(type)) continue;
+      if (!id || !type) continue;
       const link=canonical(u), block=a.closest('li.activity,.activity,.activity-item,[data-activityname],.mod-indent-outer,tr');
       const title=clean(a.querySelector('.instancename')?.textContent || a.textContent || a.title || `Задание ${id}`);
       const ctx=textOf(block || a.parentElement,10000);
@@ -88,32 +151,95 @@
     return [...el.querySelectorAll('table')].slice(0,25).map(t=>[...t.querySelectorAll('tr')].slice(0,350).map(r=>[...r.querySelectorAll('th,td')].map(c=>textOf(c,3500)))).filter(t=>t.length);
   }
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-  async function get(url) {
-    if (controller.signal.aborted) throw new Error('Остановлено');
-    // Only explicit read-only page routes, never action/attempt/submission URLs.
-    const u=urlOf(url);
-    if (!u || !idOf(u) || !(/^\/course\/view\.php$|^\/grade\/report\/user\/index\.php$/.test(u.pathname) || (DETAIL.has(u.pathname.match(/^\/mod\/([a-z0-9_]+)\/view\.php$/)?.[1])))) throw new Error('Маршрут не разрешён');
-    if (++done>LIMIT) throw new Error('Достигнут лимит запросов');
-    const local=new AbortController(); const abort=()=>local.abort(); controller.signal.addEventListener('abort',abort,{once:true});
-    const timer=setTimeout(abort,25000);
-    try {
-      const r=await fetch(url,{credentials:'same-origin',signal:local.signal,redirect:'follow',cache:'no-store',headers:{Accept:'text/html'}});
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const final=urlOf(r.url); if (!final || /\/login\//.test(final.pathname)) throw new Error('Требуется повторный вход');
-      if (!/^text\/html|application\/xhtml\+xml/i.test(r.headers.get('content-type')||'')) throw new Error('Ответ не является HTML');
-      const html=await r.text(); const doc=new DOMParser().parseFromString(html,'text/html');
-      if (doc.querySelector('form#login,form[action*="/login/index.php"] input[name="password"]')) throw new Error('Требуется повторный вход');
-      if (doc.querySelector('.errorbox,.alert-danger') && !doc.querySelector('.course-content,.activity-header,.submissionstatustable,.gradereport-user')) throw new Error(textOf(doc.querySelector('.errorbox,.alert-danger'),400)||'Ошибка доступа');
+  function readRoute(u){
+    if(!u||u.origin!==ORIGIN)return false;
+    if(u.pathname==='/mod/forum/discuss.php')return /^\d+$/.test(u.searchParams.get('d')||'')&&[...u.searchParams.keys()].every(k=>k==='d');
+    if(!idOf(u))return false;
+    if(![...u.searchParams.keys()].every(k=>['id','chapterid','page'].includes(k)))return false;
+    if(/^\/course\/view\.php$|^\/grade\/report\/user\/index\.php$/.test(u.pathname))return true;
+    const type=u.pathname.match(/^\/mod\/([a-z0-9_]+)\/view\.php$/)?.[1];
+    return DETAIL.has(type)||EXTRA.has(type);
+  }
+  async function get(url){
+    if(controller.signal.aborted)throw Error('Остановлено');
+    const u=urlOf(url);if(!readRoute(u))throw Error('Маршрут не разрешён');
+    if(++done>LIMIT)throw Error('Достигнут лимит запросов');
+    const local=new AbortController(),abort=()=>local.abort();
+    controller.signal.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,30000);
+    const resource=u.pathname==='/mod/resource/view.php',noRedirect=/^\/mod\/(?:scorm|url)\/view\.php$/.test(u.pathname);
+    try{
+      const r=await fetch(u.href,{credentials:'same-origin',mode:'same-origin',signal:local.signal,redirect:noRedirect?'error':'follow',cache:'no-store',headers:{Accept:resource?'*/*':'text/html'}});
+      if(!r.ok)throw Error('HTTP '+r.status);
+      const final=urlOf(r.url);if(!final||/\/login\//.test(final.pathname))throw Error('Требуется повторный вход');
+      const mime=r.headers.get('content-type')||'';
+      if(resource && (!/^(?:text\/html|application\/xhtml\+xml)/i.test(mime)||fileRoute(final))){
+        const direct=fileRoute(final)?safeLink(final):canonical(u);
+        const filename=filenameOf(r,final);
+        if(r.body)await r.body.cancel();
+        return {binary:{name:filename,filename,url:direct,resourceWrapper:!fileRoute(final)},base:r.url};
+      }
+      if(!readRoute(final))throw Error('Переадресация на неподдерживаемый маршрут');
+      if(!/^(?:text\/html|application\/xhtml\+xml)/i.test(mime))throw Error('Ответ не является HTML');
+      const html=await r.text(),doc=new DOMParser().parseFromString(html,'text/html');
+      if(doc.querySelector('form#login,form[action*="/login/index.php"] input[name="password"]'))throw Error('Требуется повторный вход');
+      if(doc.querySelector('.errorbox,.alert-danger')&&!doc.querySelector('.course-content,.activity-header,.submissionstatustable,.gradereport-user'))throw Error(textOf(doc.querySelector('.errorbox,.alert-danger'),400)||'Ошибка доступа');
       return {doc,base:r.url};
-    } finally {clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
+    }finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
   }
   async function pool(items,n,fn) {
     let i=0; await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length && !controller.signal.aborted && done<LIMIT){const item=items[i++]; await fn(item); await sleep(350);}}));
   }
   function issue(url,e) { report.errors.push({url,error:clean(e.message||e)}); }
+  // Explicit manual capture on the external project platform or an already opened SCORM lesson.
+  // Never start an attempt, submit forms, navigate, or read browser storage containing credentials.
+  function manualCapture(){
+    const mode=isProjectiva?'Proektiva':'Rosdistant_SCORM',key='rdc_capture_1_2_'+mode;
+    let pages=[];
+    try{const old=JSON.parse(sessionStorage.getItem(key)||'[]');if(Array.isArray(old))pages=old.slice(0,100);}catch{}
+    const p=document.createElement('div');p.id='rdc-panel';p.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:300px;max-width:90vw;background:#142236;color:white;border:1px solid #53677e;border-radius:12px;padding:14px;font:14px/1.45 Arial;';
+    p.innerHTML='<b>Выгрузка '+mode+' v'+VERSION+'</b><p id="rdc-msg"></p><button id="rdc-add">Добавить открытую страницу</button> <button id="rdc-export">Скачать JSON</button> <button id="rdc-clear">Очистить</button><p style="font-size:11px">Открывай нужные разделы самостоятельно. Сбор только по нажатию. Не запускает тесты и не отправляет данные.</p>';
+    document.body.append(p);
+    for(const b of p.querySelectorAll('button'))b.style.cssText='margin:3px;padding:7px;border-radius:5px;border:0;cursor:pointer;';
+    const msg=t=>{p.querySelector('#rdc-msg').textContent=t;};
+    const show=()=>msg('Сохранено страниц: '+pages.length+'. Открой следующий раздел или скачай отчёт.');
+    function snapshot(doc,depth=0){
+      const base=doc.location.href,el=area(doc);
+      const value=textOf(el,180000);
+      const out={title:clean(doc.title),url:publicLink(base,base),text:value,tables:tableData(el),conditions:conditions(value),attachments:attachments(el,base),externalLinks:references(el,base),links:[],frames:[]};
+      for(const a of el.querySelectorAll('a[href]')){
+        if(out.links.length>=300)break;
+        const u=publicLink(a.getAttribute('href'),base);
+        if(!u||/logout|login|oauth|sso|token|password|delete|submit|attempt|action=/i.test(u))continue;
+        out.links.push({name:clean(a.textContent||a.title).slice(0,300),url:u});
+      }
+      if(depth<3&&!isProjectiva)for(const fr of doc.querySelectorAll('iframe,frame')){
+        if(out.frames.length>=20)break;
+        try{if(fr.contentDocument?.body)out.frames.push(snapshot(fr.contentDocument,depth+1));else out.frames.push({status:'Недоступный или внешний фрейм',url:publicLink(fr.getAttribute('src'),base)});}catch{out.frames.push({status:'Недоступный фрейм'});}
+      }
+      return out;
+    }
+    p.querySelector('#rdc-add').onclick=()=>{
+      if(document.querySelector('input[type="password"]')){msg('Сначала войди в аккаунт и открой учебный раздел.');return;}
+      try{
+        const data=snapshot(document);data.capturedAt=new Date().toISOString();
+        // Keep different SCORM slides even when they share one player URL.
+        const existing=pages.findIndex(x=>x.url===data.url&&x.text===data.text&&JSON.stringify(x.frames)===JSON.stringify(data.frames));
+        if(existing>=0)pages[existing]=data;else if(pages.length<100)pages.push(data);else{msg('Достигнут лимит 100 страниц. Скачай отчёт, затем очисти список.');return;}
+        try{sessionStorage.setItem(key,JSON.stringify(pages));show();}catch{msg('Страница сохранена только в памяти. Скачай JSON перед переходом.');}
+      }catch(e){msg('Ошибка снимка: '+clean(e.message||e));}
+    };
+    p.querySelector('#rdc-export').onclick=()=>{
+      if(!pages.length){msg('Сначала нажми «Добавить открытую страницу».');return;}
+      const blob=new Blob([JSON.stringify({version:VERSION,mode,exportedAt:new Date().toISOString(),pages,limitations:['Только страницы, вручную открытые и добавленные пользователем; закрытое и внешние фреймы не обходятся.','Файлы здесь перечисляются ссылками, не скачиваются.']},null,2)],{type:'application/json;charset=utf-8'});
+      const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=mode+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);show();
+    };
+    p.querySelector('#rdc-clear').onclick=()=>{if(confirm('Очистить локальный список сохранённых страниц?')){pages=[];try{sessionStorage.removeItem(key);}catch{}show();}};
+    show();
+  }
+  if(isProjectiva||isScorm){manualCapture();return;}
   const panel=document.createElement('div'); panel.id='rdc-panel';
   panel.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:310px;max-width:90vw;background:#142236;color:#fff;border:1px solid #53677e;border-radius:12px;padding:14px;box-shadow:0 6px 24px #0005;font:14px/1.45 Arial,sans-serif;';
-  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.1.0</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
+  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.2.0</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
   document.body.append(panel);
   for(const b of panel.querySelectorAll('button')) b.style.cssText='cursor:pointer;border:0;border-radius:6px;padding:7px 10px;background:#dce7f3;color:#142236;font:600 12px Arial;';
   const $=id=>panel.querySelector('#rdc-'+id), status=t=>{$('status').textContent=t;};
@@ -139,10 +265,11 @@
     e.setUint32(0,0x06054b50,true);e.setUint16(8,entries.length,true);e.setUint16(10,entries.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
     return [...parts,...central,end];
   }
-  const FILE_LIMIT=25*1024*1024, TOTAL_LIMIT=150*1024*1024, MAX_FILES=200;
+  const FILE_LIMIT=80*1024*1024, TOTAL_LIMIT=300*1024*1024, MAX_FILES=400;
   function fileRoute(u){
-    return u && (/^\/manual_files\/[^/]+$/i.test(u.pathname) || /^\/pluginfile\.php\/\d+\/(?:mod_assign\/intro|mod_folder\/content|mod_resource\/content|mod_page\/intro|mod_page\/content|course\/section)\//i.test(u.pathname))
-      && /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|csv|odt|ods|rtf|ipynb|py|java|cpp|sql|png|jpe?g|webp|gif|html?|css|js)$/i.test(u.pathname);
+    return !!(u&&u.origin===ORIGIN&&FILE_EXT.test(u.pathname)&&(
+      /^\/manual_files\/[^/]+$/i.test(u.pathname)||
+      /^\/pluginfile\.php\/\d+\/(?:mod_assign\/intro|mod_folder\/content|mod_resource\/content|mod_page\/intro|mod_page\/content|course\/section|mod_book\/chapter|mod_glossary\/(?:attachment|entry)|mod_forum\/(?:attachment|post)|mod_scorm\/(?:intro|content)|mod_imscp\/content|mod_url\/intro)\//i.test(u.pathname)));
   }
   function safePart(value,max=70){
     let s=String(value||'Файл').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim().replace(/^[. ]+|[. ]+$/g,'');
@@ -152,28 +279,36 @@
   function planFiles(){
     const jobs=new Map(),used=new Set();
     function add(a,course,activity){
-      const u=urlOf(a.url);if(!fileRoute(u)){a.downloadStatus='skipped: unsupported route or extension';return;}
-      u.search='';u.hash='';const key=u.href;
+      const u=urlOf(a.url),wrapper=!!(a.resourceWrapper&&u?.pathname==='/mod/resource/view.php'&&idOf(u));
+      if(!fileRoute(u)&&!wrapper){a.downloadStatus='skipped';a.downloadError=a.external?'Внешний источник: требуется ручное открытие':'Неподдерживаемый формат или маршрут (в том числе видео)';return;}
+      if(!wrapper)u.search='';u.hash='';const key=u.href;
       if(jobs.has(key)){jobs.get(key).refs.push(a);return;}
-      let base;try{base=decodeURIComponent(u.pathname.split('/').pop());}catch{base=u.pathname.split('/').pop();}
+      let base=a.filename;
+      if(!base)try{base=decodeURIComponent(u.pathname.split('/').pop());}catch{base=u.pathname.split('/').pop();}
       const m=base.match(/(\.[a-z0-9]+)$/i),ext=m?m[1]:'',stem=safePart(ext?base.slice(0,-ext.length):base,75);
       const folder=u.pathname.startsWith('/manual_files/')?'Общие шаблоны':safePart(course.name,52)+'_'+course.id+'/'+(activity?safePart(activity.title,48)+'_'+activity.id:'Материалы курса');
-      let path=folder+'/'+stem+ext,n=2;while(used.has(path.toLowerCase()))path=folder+'/'+stem+'_'+n+++ext;
-      used.add(path.toLowerCase());jobs.set(key,{url:key,path,refs:[a]});
+      let path=folder+'/'+stem+ext,n=2;while(used.has(path.toLowerCase()))path=folder+'/'+stem+'_'+(n++)+ext;
+      used.add(path.toLowerCase());jobs.set(key,{url:key,path,refs:[a],wrapper});
     }
-    for(const c of report.courses){for(const a of c.attachments||[])add(a,c,null);for(const act of c.activities||[])for(const a of act.details?.attachments||[])add(a,c,act);}
+    const addActivity=(c,a)=>{for(const x of a.details?.attachments||[])add(x,c,a);for(const p of a.extraPages||[])for(const x of p.attachments||[])add(x,c,a);};
+    // Required assignment documents first, before larger textbooks.
+    for(const c of report.courses)for(const a of c.activities||[])if(['assign','assignment','workshop'].includes(a.type))addActivity(c,a);
+    for(const c of report.courses){for(const x of c.attachments||[])add(x,c,null);for(const a of c.activities||[])if(!['assign','assignment','workshop'].includes(a.type))addActivity(c,a);}
     return [...jobs.values()];
   }
   async function getFile(job,maxBytes){
     if(controller.signal.aborted)throw Error('Остановлено');
-    const u=urlOf(job.url);if(!fileRoute(u))throw Error('Недопустимый адрес файла');
+    const u=urlOf(job.url);if(!fileRoute(u)&&!(job.wrapper&&u?.pathname==='/mod/resource/view.php'&&idOf(u)))throw Error('Недопустимый адрес файла');
     const local=new AbortController(),abort=()=>local.abort();
     controller.signal.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,60000);
     try{
-      const r=await fetch(u.href,{credentials:'same-origin',signal:local.signal,redirect:'error',cache:'no-store'});
+      const r=await fetch(u.href,{credentials:'same-origin',mode:'same-origin',signal:local.signal,redirect:job.wrapper?'follow':'error',cache:'no-store'});
       if(!r.ok)throw Error('HTTP '+r.status);
+      const final=urlOf(r.url);if(!final||(!fileRoute(final)&&!(job.wrapper&&final.pathname==='/mod/resource/view.php'&&idOf(final)===idOf(u))))throw Error('Переадресация на недопустимый адрес');
       const type=r.headers.get('content-type')||'';
-      if(/text\/html|application\/xhtml|application\/json/i.test(type))throw Error('Вместо документа получена веб-страница или JSON');
+      const ext=job.path.split('.').pop().toLowerCase();
+      if(/text\/html|application\/xhtml/i.test(type)&&!['html','htm'].includes(ext))throw Error('Вместо документа получена веб-страница');
+      if(/application\/json/i.test(type)&&ext!=='ipynb')throw Error('Вместо документа получен JSON');
       if(Number(r.headers.get('content-length'))>maxBytes)throw Error('Превышен лимит размера');
       if(!r.body)throw Error('Пустой ответ');
       const reader=r.body.getReader(),chunks=[];let size=0;
@@ -181,10 +316,9 @@
       finally{reader.releaseLock();}
       if(!size)throw Error('Пустой файл');
       const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-      const ext=u.pathname.split('.').pop().toLowerCase();
       if(['docx','xlsx','pptx','odt','ods','zip','ipynb'].includes(ext)&&ext!=='ipynb'&&!(bytes[0]===80&&bytes[1]===75))throw Error('Файл не соответствует формату ZIP/Office');
       if(ext==='pdf'&&!(bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70))throw Error('Файл не соответствует формату PDF');
-      if(/^\s*(?:<!doctype html|<html|<form)/i.test(new TextDecoder().decode(bytes.slice(0,300))))throw Error('Вместо файла получена страница сайта');
+      if(!['html','htm'].includes(ext)&&/^\s*(?:<!doctype html|<html|<form)/i.test(new TextDecoder().decode(bytes.slice(0,300))))throw Error('Вместо файла получена страница сайта');
       return bytes;
     }finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
   }
@@ -212,31 +346,103 @@
     const blob=archive||new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'}); const href=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=href;a.download=`Rosdistant_${new Date().toISOString().replace(/[:.]/g,'-')}.${archive?'zip':'json'}`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
   }
+  function audit(){
+    const gaps=[],deadlines=[],external=new Map();
+    const add=(kind,c,a,reason,url)=>gaps.push({kind,course:c?.name||'',activity:a?.title||'',reason,url:url||a?.url||c?.url||null});
+    const addConditions=(c,a,page)=>{if(page?.conditions?.length||page?.timestamps?.length)deadlines.push({course:c?.name||'',activity:a?.title||'',url:page.url||a?.url||c?.url||report.source,signals:page.conditions||[],timestamps:page.timestamps||[]});};
+    function scan(c,a,p){
+      if(!p)return;
+      addConditions(c,a,p);
+      if(p.possiblyTruncated)add('truncated_text',c,a,'Текст страницы мог быть обрезан лимитом.',p.url);
+      for(const x of p.externalLinks||[]){external.set(x.url,x);add('external_link',c,a,'Внешний источник не открывался автоматически.',x.url);}
+      for(const x of p.attachments||[]){
+        if(x.downloadStatus!=='downloaded')add('attachment',c,a,x.downloadError||(!report.withFiles?'Загрузка файлов отключена':'Файл не получен или не обработан'),x.url);
+      }
+    }
+    addConditions(null,null,{conditions:conditions(report.dashboardText),url:report.source});
+    for(const c of report.courses||[]){
+      if(c.error)add('course_error',c,null,c.error);
+      if(!c.grades)add('grades',c,null,c.gradesError||'Оценки не прочитаны.');
+      scan(c,null,c.grades);scan(c,null,{attachments:c.attachments,externalLinks:c.externalLinks,conditions:c.conditions,possiblyTruncated:c.courseText?.length>=180000});
+      for(const line of c.restricted||[]){
+        add(/недоступн|ограничен|пока не выполнен|заблокирован/i.test(line)?'locked':'unlinked_course_content',c,null,line);
+      }
+      for(const a of c.activities||[]){
+        if(!a.details)add('activity_not_read',c,a,a.error||(!report.deep?'Подробный сбор отключён':(!report.extended&&EXTRA.has(a.type)?'Расширенный сбор отключён':'Маршрут не обработан автоматически')));
+        if(a.type==='scorm')add('scorm_content',c,a,'Внутренние слайды/упражнения не выгружены автоматически. Открой урок самостоятельно и добавь доступные страницы через панель SCORM.');
+        if(a.type==='lti')add('external_platform',c,a,'Внешняя платформа. Для Проективы доступна отдельная ручная выгрузка.',a.url);
+        if(a.type==='url')add('link_target',c,a,'Целевой ресурс может требовать ручного открытия; автоматически не переходили по внешним ссылкам.',a.url);
+        if(a.resourceStatus)add('resource',c,a,a.resourceStatus);
+        for(const x of a.omittedExtraLinks||[])add('supplement_limit',c,a,'Дополнительная страница не обработана из-за лимита/остановки.',x);
+        for(const x of a.extraErrors||[])add('supplement_error',c,a,x.error,x.url);
+        scan(c,a,a.details);for(const p of a.extraPages||[])scan(c,a,p);
+      }
+    }
+    const declared=Number(report.dashboardText.match(/Дисциплин в семестре:\s*(\d+)/i)?.[1]);
+    if(declared&&declared!==report.courses.length)add('course_count',null,null,'В кабинете заявлено '+declared+' дисциплин, найдено '+report.courses.length+'.');
+    if(report.archiveError)add('archive_error',null,null,report.archiveError);
+    for(const e of report.errors||[])add('request_error',null,null,e.error,e.url);
+    const counts={};for(const g of gaps)counts[g.kind]=(counts[g.kind]||0)+1;
+    report.coverage={counts,gaps,externalLinks:[...external.values()],limitations:['Данные только из реально доступных страниц; не гарантирует обнаружение невидимых ссылок или элементов, создаваемых JavaScript.','Сроки и условия допуска — найденные текстовые сигналы, а не проверенные правила или проходной балл.','SCORM и внешние сервисы требуют отдельного просмотра; закрытые ресурсы не обходятся.']};
+    report.deadlineAndAdmissionCandidates=deadlines;
+  }
   async function start() {
     if(running) return; running=true;archive=null;done=0;controller=new AbortController();$('start').disabled=true;$('stop').disabled=false;$('save').disabled=true;
-    const withFiles=$('files').checked; const deep=$('deep').checked||withFiles; const list=courses();
-    report={version:VERSION,collectedAt:new Date().toISOString(),source:ORIGIN+location.pathname,deep,complete:false,requestLimit:LIMIT,dashboardText:textOf(area(document),40000),courses:list,errors:[],dashboardLinks:[...new Map([...area(document).querySelectorAll('a[href]')].map(a=>{const u=urlOf(a.getAttribute('href'));if(!u || !/\/(course|my|mod|grade)\//.test(u.pathname) || /attempt|submit|edit|delete|action|logout/i.test(u.pathname))return null;return [safeLink(u),{name:clean(a.textContent).slice(0,250),url:safeLink(u)}];}).filter(Boolean)).values()].slice(0,300)};
+    const withFiles=$('files').checked,extended=$('extended').checked; const deep=$('deep').checked||withFiles||extended; const list=courses();
+    report={version:VERSION,collectedAt:new Date().toISOString(),source:ORIGIN+location.pathname,deep,extended,withFiles,complete:false,requestLimit:LIMIT,dashboardText:textOf(area(document),40000),courses:list,errors:[],dashboardLinks:[...new Map([...area(document).querySelectorAll('a[href]')].map(a=>{const u=urlOf(a.getAttribute('href'));if(!u || !/\/(course|my|mod|grade)\//.test(u.pathname) || /attempt|submit|edit|delete|action|logout/i.test(u.pathname))return null;return [safeLink(u),{name:clean(a.textContent).slice(0,250),url:safeLink(u)}];}).filter(Boolean)).values()].slice(0,300)};
     try {
       if (!list.length) { report.errors.push({error:'Не обнаружены стандартные ссылки на курсы. Откройте/разверните список дисциплин и попробуйте снова.'}); status('Курсы не найдены. Диагностический Отчёт будет скачан автоматически.');return; }
       let ci=0; const detailJobs=[];
       await pool(list,2,async c=>{
         status(`Курсы: ${ci}/${list.length}\n${c.name}\nЗапросов: ${done}`);
         try {
-          const {doc,base}=await get(c.url);const el=area(doc); const result=activityList(doc,base);Object.assign(c,result,{pageTitle:clean(doc.querySelector('h1')?.textContent||doc.title),courseText:textOf(el,75000),attachments:attachments(el,base)});
-          if(deep){for(const a of c.activities) if(DETAIL.has(a.type)) detailJobs.push(a);detailJobs.push({gradeFor:c,url:`${ORIGIN}/grade/report/user/index.php?id=${c.id}`});}
+          const {doc,base}=await get(c.url);const el=area(doc); const result=activityList(doc,base);Object.assign(c,result,{pageTitle:clean(doc.querySelector('h1')?.textContent||doc.title),courseText:textOf(el,180000),attachments:attachments(el,base),externalLinks:references(el,base),conditions:conditions(textOf(el,180000))});
+          if(deep){
+            for(const a of c.activities)if(DETAIL.has(a.type))detailJobs.push(a);
+            detailJobs.push({gradeFor:c,url:ORIGIN+'/grade/report/user/index.php?id='+c.id});
+          }
         }catch(e){issue(c.url,e);c.error=clean(e.message);}
         ci++;
       });
+      if(extended)for(const c of list)for(const a of c.activities||[])if(EXTRA.has(a.type))detailJobs.push(a);
       let ai=0;
       await pool(detailJobs,3,async a=>{
         status(`Курсы: ${ci}/${list.length}\nЗадания и оценки: ${ai}/${detailJobs.length}\nЗапросов: ${done}`);
-        try{const {doc,base}=await get(a.url);const el=area(doc);const page={title:clean(doc.querySelector('h1')?.textContent||doc.title),text:textOf(el,100000),tables:tableData(el),attachments:attachments(el,base)};
-          if(a.gradeFor) a.gradeFor.grades=page; else a.details=page;
+        try{
+          const {doc,base,binary}=await get(a.url);
+          const page=binary?{title:a.title,text:'Прямой файловый ресурс',tables:[],attachments:[binary],externalLinks:[],conditions:[]}:pageData(doc,base);
+          if(a.gradeFor)a.gradeFor.grades=page;
+          else{a.details=page;if(doc)a.extraLinks=extraLinks(doc,base,a);}
+          if(a.type==='scorm')a.scormStatus='Прочитана только страница входа; содержимое запускается и просматривается пользователем.';
+          if(a.type==='resource'&&!page.attachments.length)a.resourceStatus='Страница прочитана, прямой файл не обнаружен.';
+          if(a.type==='url')a.linkStatus='Страница ссылки прочитана; внешние материалы автоматически не открываются.';
         }catch(e){issue(a.url,e);if(a.gradeFor)a.gradeFor.gradesError=clean(e.message);else a.error=clean(e.message);}
         ai++;
       });
+      // Follow only observed forum discussions / book chapters / glossary pagination, within bounds.
+      const seen=new Set(),queue=[];let extraRead=0,extraFailed=0;
+      function enqueue(a,urls){
+        for(const url of urls||[]){
+          if(seen.has(url)||url===a.url)continue;
+          seen.add(url);
+          if(queue.length>=SUPPLEMENT_LIMIT){(a.omittedExtraLinks||(a.omittedExtraLinks=[])).push(url);continue;}
+          queue.push({a,url});
+        }
+      }
+      if(extended)for(const c of list)for(const a of c.activities||[])enqueue(a,a.extraLinks);
+      for(let i=0;i<queue.length;i++){
+        const {a,url}=queue[i];
+        if(controller.signal.aborted||done>=LIMIT){(a.omittedExtraLinks||(a.omittedExtraLinks=[])).push(url);continue;}
+        status('Главы, словари и объявления: '+(i+1)+'/'+queue.length+'\n'+a.title);
+        try{
+          const {doc,base}=await get(url),page=pageData(doc,base);page.url=url;
+          (a.extraPages||(a.extraPages=[])).push(page);extraRead++;
+          enqueue(a,extraLinks(doc,base,a));await sleep(250);
+        }catch(e){extraFailed++;issue(url,e);(a.extraErrors||(a.extraErrors=[])).push({url,error:clean(e.message||e)});}
+      }
+      report.supplementary={planned:queue.length,read:extraRead,failed:extraFailed,limit:SUPPLEMENT_LIMIT};
       report.summary={courses:list.length,coursesRead:list.filter(c=>c.activities).length,activities:list.reduce((s,c)=>s+(c.activities?.length||0),0),detailPagesPlanned:detailJobs.length,detailPagesProcessed:ai,detailPagesRead:list.reduce((s,c)=>s+(c.grades?1:0)+(c.activities||[]).filter(a=>a.details).length,0),requests:done,errors:report.errors.length};
-      report.complete=!controller.signal.aborted && ci===list.length && ai===detailJobs.length && !report.errors.length;
+      report.complete=!controller.signal.aborted && ci===list.length && ai===detailJobs.length && extraRead===queue.length && !report.errors.length;
       status(`${controller.signal.aborted?'Остановлено':report.complete?'Сбор завершён':'Сбор завершён частично'}\nКурсов: ${list.length}\nЭлементов: ${report.summary.activities}\nОшибок: ${report.errors.length}\nJSON будет скачан автоматически.`);
     }catch(e){issue(location.href,e);status('Ошибка: '+clean(e.message)+'\nЧастичный JSON будет скачан автоматически.');}
     finally{
@@ -244,15 +450,18 @@
       try{
         if(withFiles)entries=await collectFiles();
         report.finishedAt=new Date().toISOString();
+        audit();
         if(entries!==null){
           status('Формирование ZIP…');
           const json=encoder.encode(JSON.stringify(report,null,2));
-          archive=new Blob(zipParts([{path:'report.json',bytes:json},...entries]),{type:'application/zip'});
+          const missing=encoder.encode(JSON.stringify(report.coverage,null,2));
+          const deadlines=encoder.encode(JSON.stringify(report.deadlineAndAdmissionCandidates,null,2));
+          archive=new Blob(zipParts([{path:'report.json',bytes:json},{path:'missing_materials.json',bytes:missing},{path:'deadlines_and_admission.json',bytes:deadlines},...entries]),{type:'application/zip'});
         }
-      }catch(e){report.archiveError=clean(e.message||e);archive=null;report.finishedAt=new Date().toISOString();}
+      }catch(e){report.archiveError=clean(e.message||e);archive=null;report.finishedAt=new Date().toISOString();try{audit();}catch{}}
       running=false;$('start').disabled=false;$('stop').disabled=true;$('save').disabled=false;
       const d=report.documents;
-      status((report.complete?'Сбор страниц завершён':'Частичный отчёт')+'\nКурсов: '+report.courses.length+(d?'\nДокументов: '+d.downloaded+'/'+d.planned:'')+(report.archiveError?'\nОшибка ZIP: '+report.archiveError:''));
+      status((report.complete?'Сбор страниц завершён':'Частичный отчёт')+'\nКурсов: '+report.courses.length+(d?'\nДокументов: '+d.downloaded+'/'+d.planned:'')+(report.coverage?'\nЗамечаний о полноте: '+report.coverage.gaps.length:'')+(report.archiveError?'\nОшибка ZIP: '+report.archiveError:''));
       try{save();status($('status').textContent+'\nЗапущено скачивание '+(archive?'ZIP':'JSON')+'. Если файл не появился, нажми «Скачать отчёт».');}
       catch(e){status($('status').textContent+'\nАвтоскачивание не удалось: '+clean(e.message)+'\nНажми «Скачать отчёт».');}
     }
