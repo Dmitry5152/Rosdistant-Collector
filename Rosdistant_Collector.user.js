@@ -594,7 +594,7 @@
     if(!hasNav)return false;
     if(kind==='dashboard')return /текущая оценка|мои задачи|ближайшее событие/i.test(t);
     if(kind==='project')return /описание|цели проекта|статус защиты/i.test(t);
-    if(kind==='issues')return /список задач|нет задач|создание задачи|бэклог/i.test(t);
+    if(kind==='issues')return /список задач|нет задач|создание задачи|задачи отсутствуют/i.test(t);
     // A genuinely empty board can have little text and dynamic counters.
     if(kind==='board')return true;
     return t.length>30;
@@ -666,7 +666,7 @@
       const kind=section||projectRoute(pagePath(),id)||'manual';
       const taskLinks=links.filter(x=>x.kind==='issue');
       const explicitEmpty=/нет задач|задачи отсутствуют|список пуст|ничего не найдено|нет карточек/i.test(text);
-      const boardColumns=kind==='board'?text.split('\n').filter(x=>/^(?:бэклог|к выполнению|в работе|на проверке|готово|выполнено|завершено|новые|to do|in progress|done)(?:\s*\d+)?$/i.test(x.trim())):[];
+      const boardColumns=kind==='board'?text.split('\n').filter(x=>/^(?:к выполнению|в работе|на проверке|готово|выполнено|завершено|новые|to do|in progress|done)(?:\s*\d+)?$/i.test(x.trim())):[];
       return {url:ORIGIN+pagePath(),kind,section,title:clean(document.title),text,headings,tables,links,files,controls,signals,taskLinks,explicitEmpty,boardColumns,contentUnverified:kind==='board'&&!explicitEmpty&&!taskLinks.length&&!boardColumns.length,capturedAt:new Date().toISOString(),possiblyTruncated:text.length>=200000};
     }
     function save(){
