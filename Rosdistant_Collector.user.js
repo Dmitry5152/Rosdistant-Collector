@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.0.1
+// @version      1.0.2
 // @description  Чтение курсов, заданий и оценок; локальный экспорт JSON без отправки данных.
 // @match        https://edu.rosdistant.ru/*
 // @run-at       document-idle
@@ -13,7 +13,7 @@
   'use strict';
   if (window.top !== window.self || !location.pathname.startsWith('/my/study')) return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.0.1';
+  const ORIGIN = location.origin, VERSION = '1.0.2';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const LIMIT = 300;
@@ -127,7 +127,7 @@
     const deep=$('deep').checked; const list=courses();
     report={version:VERSION,collectedAt:new Date().toISOString(),source:ORIGIN+location.pathname,deep,complete:false,requestLimit:LIMIT,dashboardText:textOf(area(document),40000),courses:list,errors:[],dashboardLinks:[...new Map([...area(document).querySelectorAll('a[href]')].map(a=>{const u=urlOf(a.getAttribute('href'));if(!u || !/\/(course|my|mod|grade)\//.test(u.pathname) || /attempt|submit|edit|delete|action|logout/i.test(u.pathname))return null;return [safeLink(u),{name:clean(a.textContent).slice(0,250),url:safeLink(u)}];}).filter(Boolean)).values()].slice(0,300)};
     try {
-      if (!list.length) { report.errors.push({error:'Не обнаружены стандартные ссылки на курсы. Откройте/разверните список дисциплин и попробуйте снова.'}); status('Курсы не найдены. Скачай диагностический JSON и пришли его.');return; }
+      if (!list.length) { report.errors.push({error:'Не обнаружены стандартные ссылки на курсы. Откройте/разверните список дисциплин и попробуйте снова.'}); status('Курсы не найдены. Диагностический JSON будет скачан автоматически.');return; }
       let ci=0; const detailJobs=[];
       await pool(list,2,async c=>{
         status(`Курсы: ${ci}/${list.length}\n${c.name}\nЗапросов: ${done}`);
@@ -147,9 +147,13 @@
       });
       report.summary={courses:list.length,coursesRead:list.filter(c=>c.activities).length,activities:list.reduce((s,c)=>s+(c.activities?.length||0),0),detailPagesPlanned:detailJobs.length,detailPagesProcessed:ai,detailPagesRead:list.reduce((s,c)=>s+(c.grades?1:0)+(c.activities||[]).filter(a=>a.details).length,0),requests:done,errors:report.errors.length};
       report.complete=!controller.signal.aborted && ci===list.length && ai===detailJobs.length && !report.errors.length;
-      status(`${controller.signal.aborted?'Остановлено':report.complete?'Сбор завершён':'Сбор завершён частично'}\nКурсов: ${list.length}\nЭлементов: ${report.summary.activities}\nОшибок: ${report.errors.length}\nСкачай JSON и пришли его.`);
-    }catch(e){issue(location.href,e);status('Ошибка: '+clean(e.message)+'\nМожно скачать частичный JSON.');}
-    finally{report.finishedAt=new Date().toISOString();running=false;$('start').disabled=false;$('stop').disabled=true;$('save').disabled=false;}
+      status(`${controller.signal.aborted?'Остановлено':report.complete?'Сбор завершён':'Сбор завершён частично'}\nКурсов: ${list.length}\nЭлементов: ${report.summary.activities}\nОшибок: ${report.errors.length}\nJSON будет скачан автоматически.`);
+    }catch(e){issue(location.href,e);status('Ошибка: '+clean(e.message)+'\nЧастичный JSON будет скачан автоматически.');}
+    finally{
+      report.finishedAt=new Date().toISOString();running=false;$('start').disabled=false;$('stop').disabled=true;$('save').disabled=false;
+      try{save();status($('status').textContent+'\nЗагрузка JSON запущена. Если файл не появился, нажми «Скачать JSON».');}
+      catch(e){status($('status').textContent+'\nАвтоскачивание не удалось: '+clean(e.message)+'\nНажми «Скачать JSON».');}
+    }
   }
   $('start').onclick=start;$('stop').onclick=()=>{controller?.abort();status('Остановка запросов…');};$('save').onclick=save;
 })();
