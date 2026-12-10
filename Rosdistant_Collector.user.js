@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.3.3
+// @version      1.3.4
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -16,9 +16,18 @@
   const isProjectiva=location.hostname==='proektiva.tltsu.ru';
   const isScorm=location.hostname==='edu.rosdistant.ru' && (/^\/mod\/scorm\/(?:view|player)\.php$/.test(location.pathname)||/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(location.pathname));
   const isBook=location.hostname==='edu.rosdistant.ru' && (/^\/mod\/(?:resource|url|book|page)\/view\.php$/.test(location.pathname)||/^\/pluginfile\.php\/\d+\/(?:mod_resource|mod_imscp)\/content\//.test(location.pathname));
-  if(!isProjectiva&&!isScorm&&!isBook&&!location.pathname.startsWith('/my/study'))return;
+  function directCourseId(raw) {
+    try {
+      const u=new URL(raw);
+      const ids=u.searchParams.getAll('id');
+      return u.origin==='https://edu.rosdistant.ru' && !u.username && !u.password &&
+        u.pathname==='/course/view.php' && ids.length===1 && /^[1-9]\d*$/.test(ids[0]) ? ids[0] : null;
+    } catch { return null; }
+  }
+  const currentCourseId=directCourseId(location.href);
+  if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.3.3';
+  const ORIGIN = location.origin, VERSION = '1.3.4';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -124,6 +133,14 @@
     return best;
   }
   function courses() {
+    // Direct course URL: collect exactly this course, not navigation links to others.
+    if(currentCourseId){
+      const name=clean(document.querySelector('#page-header h1')?.textContent ||
+        document.querySelector('.page-header-headings h1')?.textContent ||
+        document.title || document.querySelector('h1')?.textContent || '');
+      return [{id:currentCourseId,name:name.replace(/^Курс:\s*/i,'').slice(0,299)||'Курс '+currentCourseId,
+        url:ORIGIN+'/course/view.php?id='+currentCourseId,dashboardText:''}];
+    }
     const found=new Map();
     for (const a of area(document).querySelectorAll('a[href], [data-href], [data-url], [onclick]')) {
       const candidates=[a.getAttribute('href'),a.getAttribute('data-href'),a.getAttribute('data-url'),(a.getAttribute('onclick')||'').match(/(?:https:\/\/edu\.rosdistant\.ru)?\/course\/view\.php\?id=\d+/)?.[0]];
@@ -261,7 +278,7 @@
   }
   const panel=document.createElement('div'); panel.id='rdc-panel';
   panel.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:310px;max-width:90vw;background:#142236;color:#fff;border:1px solid #53677e;border-radius:12px;padding:14px;box-shadow:0 6px 24px #0005;font:14px/1.45 Arial,sans-serif;';
-  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.3.3</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
+  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.3.4</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
   // Panel is attached only in the main collector mode.
   for(const b of panel.querySelectorAll('button')) b.style.cssText='cursor:pointer;border:0;border-radius:6px;padding:7px 10px;background:#dce7f3;color:#142236;font:600 12px Arial;';
   const $=id=>panel.querySelector('#rdc-'+id), status=t=>{$('status').textContent=t;};
@@ -494,7 +511,7 @@
   async function start() {
     if(running) return; if($('delta').checked&&!prior.size){status('Для режима новых документов выбери report.json из предыдущего ZIP.');return;} running=true;archive=null;mediaArchive=null;deltaMode=$('delta').checked;videoMode=$('video').checked;$('media').disabled=true;done=0;controller=new AbortController();$('start').disabled=true;$('stop').disabled=false;$('save').disabled=true;
     const withFiles=$('files').checked,extended=$('extended').checked; const deep=$('deep').checked||withFiles||extended; const list=courses();
-    report={version:VERSION,collectedAt:new Date().toISOString(),source:ORIGIN+location.pathname,deep,extended,withFiles,deltaMode,videoMode,complete:false,requestLimit:LIMIT,dashboardText:textOf(area(document),40000),courses:list,errors:[],dashboardLinks:[...new Map([...area(document).querySelectorAll('a[href]')].map(a=>{const u=urlOf(a.getAttribute('href'));if(!u || !/\/(course|my|mod|grade)\//.test(u.pathname) || /attempt|submit|edit|delete|action|logout/i.test(u.pathname))return null;return [safeLink(u),{name:clean(a.textContent).slice(0,250),url:safeLink(u)}];}).filter(Boolean)).values()].slice(0,300)};
+    report={version:VERSION,collectedAt:new Date().toISOString(),source:currentCourseId?ORIGIN+'/course/view.php?id='+currentCourseId:ORIGIN+location.pathname,scope:currentCourseId?'single_course':'dashboard',deep,extended,withFiles,deltaMode,videoMode,complete:false,requestLimit:LIMIT,dashboardText:currentCourseId?'':textOf(area(document),40000),courses:list,errors:[],dashboardLinks:[...new Map([...area(document).querySelectorAll('a[href]')].map(a=>{const u=urlOf(a.getAttribute('href'));if(!u || !/\/(course|my|mod|grade)\//.test(u.pathname) || /attempt|submit|edit|delete|action|logout/i.test(u.pathname))return null;return [safeLink(u),{name:clean(a.textContent).slice(0,250),url:safeLink(u)}];}).filter(Boolean)).values()].slice(0,300)};
     try {
       if (!list.length) { report.errors.push({error:'Не обнаружены стандартные ссылки на курсы. Откройте/разверните список дисциплин и попробуйте снова.'}); status('Курсы не найдены. Диагностический Отчёт будет скачан автоматически.');return; }
       let ci=0; const detailJobs=[];
@@ -832,12 +849,16 @@
   if(isProjectiva){projectivaCollector();return;}
   if(isScorm||isBook){manualCapture();return;}
   document.body.append(panel);
+  if(currentCourseId){
+    $('start').textContent='Собрать этот курс';
+    status('Открыт курс '+currentCourseId+'. Будут собраны только его задания и материалы.');
+  }
   $('prior').onchange=async()=>{
     prior.clear();const file=$('prior').files?.[0];if(!file)return;
     try{
       if(file.size>35*1024*1024)throw Error('Слишком большой JSON');
       const old=JSON.parse(await file.text());
-      if(old.source!==ORIGIN+'/my/study/'&&old.source!==ORIGIN+'/my/study')throw Error('Это не отчёт Росдистанта');
+      if(old.source!==ORIGIN+'/my/study/'&&old.source!==ORIGIN+'/my/study'&&!directCourseId(old.source))throw Error('Это не отчёт Росдистанта');
       for(const item of old.documents?.files||[]){
         const u=urlOf(item.url);
         if(item.status==='downloaded'&&u&&typeof item.path==='string')prior.set(u.href,item.path);
