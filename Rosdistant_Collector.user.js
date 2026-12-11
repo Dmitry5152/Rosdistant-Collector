@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.38
+// @version      1.5.39
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.38', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.39', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.38';
+  const ORIGIN = location.origin, VERSION = '1.5.39';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.38',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.39',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3677,7 +3677,7 @@ const RDCReviewAudit=(()=>{
     return deepElements(root).filter(e=>shown(e)&&keyText(elText(e))===k&&!Array.from(e.children).some(c=>shown(c)&&keyText(elText(c))===k));
   }
   function answerScope(a){
-    const hits=lessonDocs().flatMap(d=>actions(d,'ответить').filter(usable).map(el=>({d,el})));
+    const hits=lessonDocs().flatMap(d=>actions(d,'ответить').filter(e=>a.type==='matching'?shown(e):usable(e)).map(el=>({d,el})));
     if(hits.length!==1)throw Error('Не найдена единственная кнопка Ответить');
     const {d,el}=hits[0],texts=a.type==='matching'?[...a.left,...a.right]:a.options;
     const prompt=keyText(a.prompt);
@@ -3887,20 +3887,84 @@ const RDCReviewAudit=(()=>{
         if(!verified)throw Error('Варианты нажаты ('+changed+'), но визуальное состояние выбора не подтверждено. Проверь их вручную');
       }else{
         const selects=deepElements(scope.root,'select').filter(e=>shown(e)&&usable(e));
-        const plan=a.pairs.map(pair=>{
-          const term=keyText(pair.term),def=keyText(pair.definition);
-          const matches=selects.filter(e=>{
-            const opts=[...e.options].filter(o=>!o.disabled&&keyText(o.textContent)===def);if(opts.length!==1)return false;
-            if(keyText(labelText(e))===term)return true;
-            for(let n=e.parentElement,i=0;n&&n!==scope.root&&i<5;n=n.parentElement,i++){
-              const t=keyText(elText(n));if(t.includes(term)&&a.left.filter(x=>t.includes(keyText(x))).length===1)return true;
-            }return false;
+        if(!selects.length){
+          // DOM classes confirmed by lecture 129450 diagnostic.
+          const locate=()=>{
+            scope=answerScope(a);
+            const root=scope.root;
+            const groups=deepElements(root,'.exercise-binding__content').filter(shown);
+            if(groups.length!==1)throw Error('Неоднозначный блок сопоставления');
+            const box=groups[0];
+            const find=(text,side)=>{
+              const rows=deepElements(box,side==='source'?'.exercise-binding__sources .theme':'.exercise-binding__targets .theme').filter(e=>shown(e)&&keyText(elText(e.querySelector('.theme__text')))===keyText(text));
+              if(rows.length!==1)throw Error('Неоднозначная карточка: '+text);
+              const point=rows[0].querySelectorAll('.theme__point--'+side);
+              if(point.length!==1||!shown(point[0])||!usable(point[0]))throw Error('Маркер недоступен: '+text);
+              return {row:rows[0],point:point[0]};
+            };
+            const left=a.left.map(t=>find(t,'source')),right=a.right.map(t=>find(t,'target'));
+            const actual=deepElements(box,'.theme__point--source,.theme__point--target').filter(shown);
+            if(actual.length!==left.length+right.length||new Set([...left,...right].map(x=>x.point)).size!==actual.length)throw Error('Число маркеров не совпадает с заданием');
+            return {box,left,right};
+          };
+          const pairs=a.pairs.map(p=>({l:a.left.findIndex(t=>keyText(t)===keyText(p.term)),r:a.right.findIndex(t=>keyText(t)===keyText(p.definition))}));
+          if(pairs.some(p=>p.l<0||p.r<0)||pairs.length!==a.left.length||pairs.length!==a.right.length||new Set(pairs.map(p=>p.l)).size!==pairs.length||new Set(pairs.map(p=>p.r)).size!==pairs.length)throw Error('Ключ сопоставления не является полным взаимно однозначным набором');
+          const snap=x=>{
+            const marker=e=>{
+              const w=e.ownerDocument.defaultView;
+              return [e.getAttribute('class'),e.getAttribute('style'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked'),e.getAttribute('data-state'),w.getComputedStyle(e).backgroundColor,w.getComputedStyle(e).borderColor,w.getComputedStyle(e).boxShadow];
+            };
+            const one=y=>JSON.stringify([marker(y.row),marker(y.point)]);
+            // Observe ordinary rendered connectors only; no application state or SCORM API.
+            const spacer=x.box.querySelector('.exercise-binding__spacer');
+            const lines=Array.from(x.box.querySelectorAll('svg line,svg polyline,svg path,[class*="connection"],[class*="connector"],[class*="binding__line"]')).filter(e=>shown(e)&&!e.closest('.theme')).map(e=>[e.localName,e.getAttribute('class'),e.getAttribute('d'),e.getAttribute('points'),e.getAttribute('x1'),e.getAttribute('y1'),e.getAttribute('x2'),e.getAttribute('y2'),e.getAttribute('style')].join('|')).sort();
+            return {left:x.left.map(one),right:x.right.map(one),lines,spacer:spacer?Array.from(spacer.children).map(e=>[e.localName,e.getAttribute('class'),e.getAttribute('style'),e.childElementCount]):[]};
+          };
+          let x=locate(),baseline=snap(x);
+          log('answer_binding_start',{id:lectureId,left:a.left.length,right:a.right.length,freshStart,baseline});
+          if(!freshStart)throw Error('Для маркеров требуется новая самопроверка без ранее созданных пар');
+          if(new Set(baseline.left).size!==1||new Set(baseline.right).size!==1||baseline.lines.length)throw Error('На исходном экране обнаружено различие состояний маркеров или существующие линии');
+          const clickPoint=async y=>{
+            guard();const e=y.point,d=e.ownerDocument,w=d.defaultView;
+            e.scrollIntoView({block:'nearest',behavior:'instant'});
+            const b=e.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
+            if(cx<0||cy<0||cx>=w.innerWidth||cy>=w.innerHeight)throw Error('Маркер вне видимой области');
+            const hit=d.elementFromPoint(cx,cy);
+            if(!hit||(hit!==e&&!e.contains(hit)))throw Error('Маркер перекрыт другим элементом');
+            e.click();changed++;await shortWait(450);
+          };
+          for(const [index,pair] of pairs.entries()){
+            guard();x=locate();const before=snap(x);
+            await clickPoint(x.left[pair.l]);
+            x=locate();const selected=snap(x);
+            await clickPoint(x.right[pair.r]);
+            x=locate();const after=snap(x);
+            const changedL=after.left[pair.l]!==before.left[pair.l],changedR=after.right[pair.r]!==before.right[pair.r];
+            const connectorAdded=after.lines.length===before.lines.length+1&&before.lines.every(l=>after.lines.includes(l));
+            const otherStable=after.left.every((v,i)=>i===pair.l||v===before.left[i])&&after.right.every((v,i)=>i===pair.r||v===before.right[i]);
+            const verified=connectorAdded||(changedL&&changedR&&otherStable);
+            log('answer_binding_pair',{id:lectureId,index,term:a.left[pair.l],definition:a.right[pair.r],verified,connectorAdded,changedL,changedR,otherStable,before,selected,after});
+            if(!verified)throw Error('Не подтверждено создание пары '+(index+1)+'/'+pairs.length+'; проверь соединение и скачай лог');
+          }
+          x=locate();const done=snap(x);
+          if(done.lines.length!==pairs.length&&!(done.left.every((v,i)=>v!==baseline.left[i])&&done.right.every((v,i)=>v!==baseline.right[i])))throw Error('Не подтверждено итоговое состояние всех пар');
+          if(!usable(scope.submit))throw Error('После сопоставления кнопка «Ответить» осталась недоступна');
+        }else{
+          const plan=a.pairs.map(pair=>{
+            const term=keyText(pair.term),def=keyText(pair.definition);
+            const matches=selects.filter(e=>{
+              const opts=[...e.options].filter(o=>!o.disabled&&keyText(o.textContent)===def);if(opts.length!==1)return false;
+              if(keyText(labelText(e))===term)return true;
+              for(let n=e.parentElement,i=0;n&&n!==scope.root&&i<5;n=n.parentElement,i++){
+                const t=keyText(elText(n));if(t.includes(term)&&a.left.filter(x=>t.includes(keyText(x))).length===1)return true;
+              }return false;
+            });
+            return matches.length===1?{el:matches[0],option:[...matches[0].options].find(o=>keyText(o.textContent)===def)}:null;
           });
-          return matches.length===1?{el:matches[0],option:[...matches[0].options].find(o=>keyText(o.textContent)===def)}:null;
-        });
-        if(plan.some(x=>!x)||new Set(plan.map(x=>x?.el)).size!==a.pairs.length)throw Error('Нестандартное сопоставление маркерами: нет подтверждённых списков выбора');
-        for(const x of plan){guard();if(x.el.value!==x.option.value){x.el.value=x.option.value;x.el.dispatchEvent(new x.el.ownerDocument.defaultView.Event('input',{bubbles:true}));x.el.dispatchEvent(new x.el.ownerDocument.defaultView.Event('change',{bubbles:true}));changed++;}}
-        if(!plan.every(x=>x.el.selectedOptions[0]===x.option))throw Error('Не удалось подтвердить сопоставления');
+          if(plan.some(x=>!x)||new Set(plan.map(x=>x?.el)).size!==a.pairs.length)throw Error('Не подтверждены списки выбора');
+          for(const x of plan){guard();if(x.el.value!==x.option.value){x.el.value=x.option.value;x.el.dispatchEvent(new x.el.ownerDocument.defaultView.Event('input',{bubbles:true}));x.el.dispatchEvent(new x.el.ownerDocument.defaultView.Event('change',{bubbles:true}));changed++;}}
+          if(!plan.every(x=>x.el.selectedOptions[0]===x.option))throw Error('Не удалось подтвердить сопоставления');
+        }
         log('answer_matching_result',{id:lectureId,changed,verified:true});
       }
       guard();
@@ -4704,7 +4768,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.38',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.39',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
