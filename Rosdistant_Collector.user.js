@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.39
+// @version      1.5.40
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.39', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.40', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.39';
+  const ORIGIN = location.origin, VERSION = '1.5.40';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.39',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.40',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3759,7 +3759,7 @@ const RDCReviewAudit=(()=>{
   const finalKey=token=>prefix+'study-final:'+token;
   function finalState(token){return token?read(finalKey(token)):null;}
   function putFinal(token,lectureId,stage,extra={}){
-    if(token)localStorage.setItem(finalKey(token),JSON.stringify({id:lectureId,stage,at:iso(),...extra}));
+    if(token)localStorage.setItem(finalKey(token),JSON.stringify({id:lectureId,stage,at:iso(),time:Date.now(),...extra}));
   }
   let finalizing=false;
   async function finalizeLecture(lectureId,token=null){
@@ -3770,66 +3770,71 @@ const RDCReviewAudit=(()=>{
       if(!lecturePlayer||recId()!==lectureId)throw Error('Плеер другой лекции');
     };
     const docs=()=>lessonDocs().filter(d=>recAllowedDoc(d)&&d.location.pathname.includes('/mod_scorm/content/'));
-    const continueButtons=d=>deepElements(d,'.test-content__button button.ce-button').filter(e=>shown(e)&&usable(e)&&actionLabels(e).includes('продолжить'));
-    const contentsButtons=d=>deepElements(d,'.navigation-menu__buttons .button__btn-contents').filter(e=>shown(e)&&usable(e)&&e.ownerDocument.defaultView.getComputedStyle(e).cursor==='pointer');
+    const exact=(e,labels)=>labels.includes(keyText(elText(e)));
+    const candidates=(d,selector,labels)=>deepElements(d,selector).filter(e=>shown(e)&&usable(e)&&(!labels||exact(e,labels)));
     const finalSection=d=>{const x=sectionOf(d);return x.index!==null&&x.index===x.total;};
-    const waitFor=async(fn,ms=20000)=>{
-      const deadline=Date.now()+ms;
-      while(Date.now()<deadline){
-        guard();const x=fn();if(x)return x;await shortWait(350);
-      }return null;
-    };
-    const single=fn=>{const hits=docs().flatMap(d=>fn(d).map(el=>({d,el})));return hits.length===1?hits[0]:null;};
-    async function visibleClick(candidate,kind){
-      const el=candidate.el,d=candidate.d,w=d.defaultView;
-      const hit=await waitFor(()=>{
-        if(!el.isConnected||!shown(el)||!usable(el))return null;
-        el.scrollIntoView({block:'center',behavior:'instant'});
-        const b=el.getBoundingClientRect();
-        if(b.width<2||b.height<2)return null;
-        const x=b.left+b.width/2,y=b.top+b.height/2;
-        if(x<0||y<0||x>=w.innerWidth||y>=w.innerHeight)return null;
-        const target=d.elementFromPoint(x,y);
-        return target&&(target===el||el.contains(target))?target:null;
-      },6000);
-      if(!hit)throw Error('Кнопка перекрыта или недоступна: '+kind);
-      guard();log(kind,{id:lectureId,tag:el.tagName,cls:el.getAttribute('class'),label:lab(el),path:safePath(d.location.href)});
-      // Click the exact known native UI control, not a coordinate or fabricated SCORM write.
-      el.click();
-    }
+    const hasQuestion=d=>actions(d,'ответить').length>0;
+    const finish=d=>candidates(d,'button.ce-button,button.btn-wrapper__btn',['завершить курс']);
+    const exit=d=>candidates(d,'button.ce-button,button.btn-wrapper__btn',['выйти из курса']);
+    const advance=d=>candidates(d,'.test-content__button button.ce-button,button.ce-button,button.btn-wrapper__btn',['продолжить','далее']);
+    const contents=d=>candidates(d,'.navigation-menu__buttons .button__btn-contents',null);
+    const single=fn=>{const hits=docs().flatMap(d=>Array.from(new Set(fn(d))).map(el=>({d,el})));return hits.length===1?hits[0]:null;};
+    const seen=new Set(),clickedNodes=new WeakSet();
+    let lastAction=Date.now(),n=0;
     try{
       guard();
       const saved=finalState(token);
-      if(saved?.id===lectureId&&saved.stage==='done')return true;
-      if(saved?.id===lectureId&&saved.stage==='contents_clicked')throw Error('Кнопка содержания уже нажималась; проверь экран и результат вручную');
-      if(saved?.id!==lectureId||saved.stage!=='continue_clicked'){
-        putFinal(token,lectureId,'waiting_continue');
-        status.textContent='Завершение лекции: ожидаю «Продолжить».';
-        const first=await waitFor(()=>single(d=>finalSection(d)?continueButtons(d):[]));
-        if(!first)throw Error('Не найдена кнопка «Продолжить» после самопроверки в последнем разделе');
-        await visibleClick(first,'study_finalize_continue');
-        putFinal(token,lectureId,'continue_clicked');
+      if(saved?.id===lectureId&&['done','exit_clicked'].includes(saved.stage))return true;
+      if(saved?.id===lectureId&&saved.stage==='error')throw Error('Предыдущее завершение требует проверки; повторно кнопки не нажимаю');
+      for(const k of saved?.steps||[])seen.add(k);
+      const until=Date.now()+45000;
+      while(Date.now()<until&&n<8){
+        guard();
+        let kind='',hit=null;
+        if(!seen.has('exit')&&(hit=single(exit)))kind='exit';
+        else if(!seen.has('finish')&&(hit=single(d=>!hasQuestion(d)?finish(d):[])))kind='finish';
+        else if(!seen.has('finish')&&!seen.has('contents')&&(hit=single(d=>finalSection(d)&&!hasQuestion(d)?advance(d).filter(e=>!clickedNodes.has(e)):[])))kind='advance';
+        else if(!seen.has('contents')&&!seen.has('finish')&&(hit=single(d=>finalSection(d)&&!hasQuestion(d)&&!advance(d).length?contents(d):[])))kind='contents';
+        if(!hit){
+          if(seen.has('contents')&&Date.now()-lastAction>6000&&docs().some(d=>!hasQuestion(d)&&!finalSection(d)&&!finish(d).length&&!exit(d).length)){
+            putFinal(token,lectureId,'done',{steps:[...seen]});log('study_finalize_done',{id:lectureId,steps:[...seen]});return true;
+          }
+          if(seen.has('finish')&&Date.now()-lastAction>12000)break;
+          await shortWait(350);continue;
+        }
+        const {el,d}=hit,w=d.defaultView;
+        el.scrollIntoView({block:'center',behavior:'instant'});
+        const rect=el.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+        const top=d.elementFromPoint(x,y);
+        if(!top||!(el===top||el.contains(top))){await shortWait(350);continue;}
+        guard();clickedNodes.add(el);seen.add(kind);n++;
+        const stage=kind==='exit'?'exit_clicked':kind==='finish'?'finish_clicked':kind==='contents'?'contents_clicked':'continue_clicked';
+        const label=lab(el);
+        putFinal(token,lectureId,stage,{steps:[...seen],label});
+        log('study_finalize_'+kind,{id:lectureId,label,cls:el.getAttribute('class'),path:safePath(d.location.href),steps:[...seen]});
+        status.textContent='Завершение: '+(label||kind);
+        el.click();lastAction=Date.now();
+        if(kind==='exit'){
+          log('study_finalize_exit_requested',{id:lectureId,steps:[...seen]});
+          status.textContent='Выход нажат. Ожидаю сохранения результата; закрытие окна не обязательно.';
+          return true;
+        }
+        await shortWait(1600);
       }
-      status.textContent='Завершение лекции: ожидаю кнопку содержания.';
-      // The result overlay must close before the recorded navigation icon is used.
-      const second=await waitFor(()=>single(d=>finalSection(d)&&!continueButtons(d).length&&!actions(d,'ответить').length?contentsButtons(d):[]));
-      if(!second)throw Error('После «Продолжить» не найдена доступная кнопка содержания');
-      await visibleClick(second,'study_finalize_contents');
-      putFinal(token,lectureId,'contents_clicked');
-      const transitioned=await waitFor(()=>docs().some(d=>!finalSection(d)&&d.readyState!=='loading'&&norm(d.body?.innerText).length>0&&!continueButtons(d).length&&!actions(d,'ответить').length),12000);
-      if(!transitioned)throw Error('Кнопка содержания нажата, но переход на экран содержания не подтверждён');
-      guard();putFinal(token,lectureId,'done');
-      log('study_finalize_done',{id:lectureId,playerStatus:norm(document.querySelector('#scorm_tree .yui3-treeview-label')?.textContent).slice(0,180),frames:frameReport()});
-      status.textContent='Продолжить → Содержание выполнено. Ожидаю подтверждения балла.';
-      return true;
+      if(seen.has('finish')||seen.has('contents')){
+        putFinal(token,lectureId,'done',{steps:[...seen],warning:'Следующий элемент завершения не появился'});
+        log('study_finalize_done',{id:lectureId,steps:[...seen],warning:'Следующий элемент завершения не появился'});
+        return true;
+      }
+      throw Error('Не найдена кнопка Далее / Продолжить / Завершить курс');
     }catch(e){
       const prior=finalState(token);
-      // Preserve the last clicked stage for diagnostics; never silently repeat a click.
-      if(token&&active(getRun(),lectureId)&&getRun()?.token===token)putFinal(token,lectureId,'error',{lastStage:prior?.stage||null,error:String(e.message||e)});
+      if(token&&active(getRun(),lectureId)&&getRun()?.token===token)putFinal(token,lectureId,'error',{lastStage:prior?.stage||null,steps:[...seenSafe(prior)],error:String(e.message||e)});
       log('study_finalize_stopped',{id:lectureId,stage:prior?.stage||null,error:String(e.message||e),frames:frameReport()});
       status.textContent='Завершение: '+String(e.message||e)+'. Скачай лог лекций.';
       return false;
     }finally{finalizing=false;}
+    function seenSafe(prior){return Array.isArray(prior?.steps)?prior.steps:[];}
   }
   let filling=false;
   async function fillVisibleKey(lectureId,{automatic=false,token=null,freshStart=false}={}){
@@ -4433,7 +4438,7 @@ const RDCReviewAudit=(()=>{
       const row=rows.find(x=>x.type==='scorm'&&x.url&&!attempted3.has(x.id)&&(study?x.state!=='full':!resultOf(r,x.id)?.question));
       if(row)attempted3.add(row.id);
       if(!row){r.state='finished';r.activeId=null;r.token=null;r.owner=null;r.heartbeat=0;putRun(r);clear3();try{worker3?.close();}catch{}worker3=null;if(study){render();status.textContent+='\nУчебная очередь завершена. Проверь итоговые баллы и недоступные лекции.';}else exportCollection();return;}
-      if(!worker3||worker3.closed){stop3('Рабочее окно закрыто. Продолжи пакетный сбор.');return;}
+      if(!worker3||worker3.closed){if(study){worker3=window.open('about:blank',r.workerName);log('study_worker_reopen',{ok:!!worker3});}if(!worker3||worker3.closed){stop3('Рабочее окно закрыто или браузер заблокировал новое. Продолжи пакетный сбор.');return;}}
       r.activeId=row.id;r.token=crypto.randomUUID();r.launchedAt=Date.now();r.deadline=r.launchedAt+(study?1800000:240000);r.heartbeat=r.launchedAt;putRun(r);log('navigate_lecture',{id:row.id,title:row.title});
       try{worker3.sessionStorage.setItem(ticket,JSON.stringify({runId:r.runId,id:row.id,token:r.token}));log('ticket_written',{id:row.id});worker3.location.assign(row.url);}catch(e){stop3('Ошибка окна: '+e.message);return;}
       status.textContent='Вопросов собрано '+ids.filter(id=>resultOf(r,id)?.question).length+'/12. Открываю '+row.title+'.';
@@ -4453,16 +4458,28 @@ const RDCReviewAudit=(()=>{
               const fresh=await freshRows(),latest=getRun();if(!owns3(latest)||latest.token!==r.token||latest.state!=='running')return;
               rows=fresh;const actual=rows.find(y=>y.id===row.id);
               const finishing=finalState(r.token);
-              if(finishing?.id===row.id&&finishing.stage==='error'){
-                status.textContent=row.title+': завершение требует проверки — '+finishing.error+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен')+'. Заверши вручную или перезапусти очередь.';
-              }else if(actual?.state==='full'&&(!finishing||finishing.stage==='done')){
-                log('study_grade_confirmed',{id:row.id,grade:actual.grade,finalStage:finishing?.stage||'manual'});render();pollNow3=null;next3();return;
-              }else if(finishing?.id===row.id&&finishing.stage!=='done'){
-                status.textContent=row.title+': завершаю лекцию ('+finishing.stage+').';
+              const stage=finishing?.id===row.id?finishing.stage:null;
+              const age=Date.now()-(finishing?.time||Date.parse(finishing?.at)||Date.now());
+              const exitRequested=stage==='exit_clicked';
+              const finalReady=stage==='done'||exitRequested;
+              if(actual?.state==='full'&&(!stage||finalReady||stage==='error')){
+                log('study_grade_confirmed',{id:row.id,grade:actual.grade,finalStage:stage||'manual'});render();pollNow3=null;next3();return;
               }
-              if(finishing?.id===row.id&&finishing.stage!=='done'){/* preserve stage status */}
-              else
-              status.textContent=row.title+(x?.token===r.token&&x.question?': вопрос открыт, ожидаю подтверждения максимального балла.':': автоматически открываю материал.')+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен');
+              if(exitRequested&&age>=20000){
+                log('study_exit_timeout_next',{id:row.id,grade:actual?.grade||null,state:actual?.state||'unknown',verified:false});
+                render();pollNow3=null;next3();return;
+              }
+              if(stage==='done'&&age>=30000){
+                log('study_finish_timeout_next',{id:row.id,grade:actual?.grade||null,state:actual?.state||'unknown',verified:false});
+                render();pollNow3=null;next3();return;
+              }
+              if(stage==='error'){
+                status.textContent=row.title+': завершение требует проверки — '+finishing.error+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен')+'. Заверши вручную или перезапусти очередь.';
+              }else if(stage){
+                status.textContent=row.title+': завершение ('+stage+').\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен');
+              }else{
+                status.textContent=row.title+(x?.token===r.token&&x.question?': вопрос открыт, ожидаю подтверждения максимального балла.':': автоматически открываю материал.')+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен');
+              }
             }catch(e){status.textContent='Не удалось проверить балл: '+e.message;}
             finally{checkingGrade=false;}
           }
@@ -4768,7 +4785,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.39',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.40',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
