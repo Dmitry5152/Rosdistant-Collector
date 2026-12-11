@@ -3250,7 +3250,8 @@ const RDCReviewAudit=(()=>{
   }
   const coursePage=p==='/course/view.php'&&id==='9662';
   const lectureView=p==='/mod/scorm/view.php'&&ids.includes(id);
-  const lecturePlayer=p==='/mod/scorm/player.php'&&(()=>{try{const u=new URL(window.opener?.location.href||document.referrer);return u.origin===location.origin&&u.pathname==='/mod/scorm/view.php'&&ids.includes(u.searchParams.get('id'));}catch{return false;}})();
+  const lectureTitles=["Лекция 1. О предмете изучения","Лекция 2. Процесс разработки ПО","Лекция 3. Рабочий продукт, дисциплина обязательств, проект","Лекция 4. Архитектура ПО","Лекция 5. Управление требованиями","Лекция 6. Конфигурационное управление","Лекция 7. Управление качеством и тестирование","Лекция 8. Диаграммные техники в работе со знаниями","Лекция 9. MSF","Лекция 10. CMMI","Лекция 11. Методы разработки Agile","Лекция 12. Обзор технологии MS VSTS"];
+  const lecturePlayer=p==='/mod/scorm/player.php'&&lectureTitles.includes(norm(document.querySelector('#scorm_toc_title')?.textContent));
   const surveyView=p==='/mod/questionnaire/view.php'&&id==='129490';
   const surveyForm=p==='/mod/questionnaire/complete.php'&&!!document.querySelector('#phpesp_response #qn-22757')&&!!document.querySelector('#phpesp_response #qn-22763');
   if(!coursePage&&!lectureView&&!lecturePlayer&&!surveyView&&!surveyForm)return;
@@ -3306,9 +3307,9 @@ const RDCReviewAudit=(()=>{
           if(!doc||depth>5||seen.has(doc)||pages.length>=20)return;seen.add(doc);
           try{
             const root=doc.querySelector('#region-main,[role="main"],main')||doc.body;
-            const clone=root.cloneNode(true);
-            clone.querySelectorAll('script,style,input,textarea,select,iframe,canvas,nav,[hidden],[aria-hidden="true"],#rdc-panel,#rdc-engineering-study,#rdc-ui-dock').forEach(e=>e.remove());
-            pages.push({title:norm(doc.title),text:norm(clone.innerText||clone.textContent).slice(0,120000),visibleText:norm(root.innerText).slice(0,120000)});
+            const visible=e=>{try{const st=doc.defaultView.getComputedStyle(e);return e.getClientRects().length>0&&st.visibility!=='hidden'&&st.display!=='none'&&!e.closest('[hidden],[aria-hidden="true"],#rdc-panel,#rdc-engineering-study,#rdc-ui-dock');}catch{return false;}};
+            const controls=[...root.querySelectorAll('button,a[href],input[type="radio"],input[type="checkbox"],[role="button"],[role="radio"]')].filter(visible).slice(0,200).map(e=>({tag:e.tagName.toLowerCase(),label:norm(e.getAttribute('aria-label')||e.innerText||e.labels?.[0]?.innerText||e.title).slice(0,500),disabled:!!e.disabled||e.getAttribute('aria-disabled')==='true'}));
+            pages.push({title:norm(doc.title),visibleText:norm(root.innerText).slice(0,120000),controls,frames:doc.querySelectorAll('iframe,frame').length});
             for(const f of doc.querySelectorAll('iframe,frame')){try{scan(f.contentDocument,depth+1);}catch{}}
           }catch{}
         }
