@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.5
+// @version      1.5.6
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
 // @run-at       document-idle
-// @updateURL    https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/main/Rosdistant_Collector.user.js
-// @downloadURL  https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/main/Rosdistant_Collector.user.js
+// @updateURL    https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/feature/all-quiz-answers-v152/Rosdistant_Collector.user.js
+// @downloadURL  https://raw.githubusercontent.com/Dmitry5152/Rosdistant-Collector/feature/all-quiz-answers-v152/Rosdistant_Collector.user.js
 // @grant        none
 // ==/UserScript==
 
@@ -2567,154 +2567,206 @@ const RDCReviewAudit=(()=>{
 
 
 
-/* Assignment uploads: explicitly chosen local files, native Moodle draft editor only. */
+/* Assignment queue: native Moodle picker, exact approved file hashes, no destructive replacement. */
 (() => {
   'use strict';
-  if(window.top!==window.self||location.origin!=='https://edu.rosdistant.ru'||!/^\/(?:course\/view|mod\/assign\/view)\.php$/.test(location.pathname))return;
+  const ORIGIN='https://edu.rosdistant.ru', PATH='/mod/assign/view.php';
+  if(window.top!==window.self||location.origin!==ORIGIN||!/^\/(?:my\/study\/?|course\/view\.php|mod\/assign\/view\.php)$/.test(location.pathname))return;
   const norm=t=>String(t||'').trim().replace(/\s+/g,' ');
   const name=t=>String(t||'').trim().normalize('NFC');
   const current=new URL(location.href),root=document.querySelector('#region-main')||document.body;
-  const targets=new Map();
+  const approved=[
+    ['196548','9728','Функциональное программирование','dd229fe107ec92a7ac1a1baaef7a9284db06e7455f1f83e1374fe554bb4ec0d0'],
+    ['196735','11213','Основы программирования','fda4b7e63c0cba169526fb641e9e7d1efeb21ca811b14aaee8b0fcd1094d838c'],
+    ['196848','11446','Философия','422a01f1538b0bef949cad052d0262f59f59eab3a374fff6feb7aea344e28c0f'],
+    ['196848','11446','Философия','60ce90679b8fb1672e1a44cde8288ced102ffe8968ecf19274f60acdd7423a1f'],
+    ['117056','9308','Веб-разработка — ПЗ 1','49f09ea7e039f88b909ed5614ac340d5e4df02d4e46e5ad549fa492d35ebeee3'],
+    ['121225','9308','Веб-разработка — ПЗ 2','5fe40d94a79b606b1fb6be6fa55be6e9be867a8913cad4649c6d6c0f89434850'],
+    ['121226','9308','Веб-разработка — ПЗ 3','1fd8e5cb937074541e98de343b4249f0f4f5cb7e6961ad470c8dc3ea53befef0'],
+    ['121227','9308','Веб-разработка — ПЗ 4','3a352861134908590ebca19cbacf5bebeee7b552f0c62f2b43ba45e5d4f3eca3']
+  ];
+  const byHash=new Map(approved.map(([id,course,label,sha])=>[sha,id]));
+  const targets=new Map(approved.map(([id,course,label])=>[id,{id,course,label,url:ORIGIN+PATH+'?id='+id}]));
   function add(raw,label){
-    try{const u=new URL(raw,location.href),id=u.searchParams.get('id');if(u.origin!==location.origin||u.pathname!=='/mod/assign/view.php'||!/^[1-9]\d*$/.test(id||''))return;
-      if(!targets.has(id))targets.set(id,{id,label:norm(label)||'Задание '+id,url:location.origin+'/mod/assign/view.php?id='+id});
+    try{const u=new URL(raw,location.href),id=u.searchParams.get('id');if(u.origin!==ORIGIN||u.pathname!==PATH||!/^[1-9]\d*$/.test(id||''))return;
+      if(!targets.has(id))targets.set(id,{id,label:norm(label)||'Задание '+id,url:ORIGIN+PATH+'?id='+id});
     }catch{}
   }
-  if(current.pathname==='/mod/assign/view.php')add(current.href,root.querySelector('h2')?.textContent||document.title);
-  for(const a of root.querySelectorAll('a[href]')){
-    const label=a.querySelector('.instancename')?.textContent||a.textContent;
-    add(a.href,norm(label).replace(/^[◄►]\s*|\s*[◄►]$/g,''));
-  }
-  if(!targets.size)return;
-  const p=document.createElement('section');p.id='rdc-assign-upload';
-  p.style.cssText='position:fixed;left:12px;top:75px;z-index:2147483640;width:min(380px,90vw);max-height:70vh;overflow:auto;background:white;color:#222;border:1px solid #aaa;border-radius:8px;box-shadow:0 2px 12px #0003;padding:10px;font:13px Arial,sans-serif';
-  const heading=document.createElement('strong');heading.textContent='Загрузка отчётов — Collector';
-  const pick=document.createElement('input');pick.type='file';pick.multiple=true;pick.accept='.docx,.doc,.pdf,.xlsx,.zip,.accdb,.sql';pick.hidden=true;
-  const choose=document.createElement('button'),go=document.createElement('button'),stop=document.createElement('button');
-  choose.type=go.type=stop.type='button';choose.textContent='Выбрать файлы';go.textContent='Загрузить и сохранить';stop.textContent='Стоп';go.disabled=stop.disabled=true;
-  const list=document.createElement('div'),status=document.createElement('div');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px';
-  const replace=document.createElement('input');replace.type='checkbox';
-  const lab=document.createElement('label');lab.style.display='block';lab.append(replace,document.createTextNode(' Заменить единственный старый файл в черновике'));
-  const note=document.createElement('div');note.textContent='Сохранение черновика, без отправки преподавателю.';
-  p.append(heading,note,choose,pick,list,lab,go,stop,status);document.body.append(p);
-  let entries=[],busy=false,cancelled=false,worker=null;
+  if(current.pathname===PATH)add(current.href,root.querySelector('h2')?.textContent||document.title);
+  if(current.pathname==='/course/view.php')for(const a of root.querySelectorAll('a[href]'))add(a.href,a.querySelector('.instancename')?.textContent||a.textContent);
+  const el=(tag,txt)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;return e;};
+  const btn=t=>{const e=el('button',t);e.type='button';return e;};
+  const p=el('section');p.id='rdc-assign-upload';
+  p.style.cssText='position:fixed;left:12px;top:75px;z-index:2147483640;width:min(460px,90vw);max-height:75vh;overflow:auto;background:white;color:#222;border:1px solid #aaa;border-radius:8px;box-shadow:0 2px 12px #0003;padding:10px;font:13px Arial,sans-serif';
+  const choose=btn('Выбрать файлы'),folder=btn('Выбрать папку'),go=btn('Отправить очередь'),trial=btn('Проверить первое'),stop=btn('Стоп'),log=btn('Скачать журнал');
+  const pick=el('input'),dir=el('input');for(const e of [pick,dir]){e.type='file';e.multiple=true;e.hidden=true;}
+  pick.accept='.docx,.doc,.pdf,.xlsx,.zip,.accdb,.sql';dir.setAttribute('webkitdirectory','');
+  const list=el('div'),status=el('div');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px';
+  const finalCheck=el('input');finalCheck.type='checkbox';finalCheck.checked=true;
+  const lab=el('label');lab.style.display='block';lab.append(finalCheck,document.createTextNode(' Отправить на оценивание, если сайт предлагает отдельную кнопку (без автоподтверждения деклараций)'));
+  p.append(el('strong','Пакетная сдача отчётов — 1.5.6'),el('div','8 проверенных DOCX V2 сопоставляются по SHA-256. Другие файлы требуют ручного назначения. Ничего не удаляется.'),choose,folder,pick,dir,list,lab,trial,go,stop,log,status);document.body.append(p);
+  let entries=[],busy=false,reading=false,cancelled=false,worker=null,history=[];
   const tell=t=>{status.textContent=t;};
   const delay=ms=>new Promise(r=>setTimeout(r,ms));
   const guard=()=>{if(cancelled)throw Error('Остановлено пользователем');if(!worker||worker.closed)throw Error('Рабочая вкладка закрыта');};
-  function guess(f){
-    const t=f.name.toLowerCase(),all=[...targets.values()];
-    const k=/ккр|комплексн/.test(t)?/ккр|комплексн/i:/практич/.test(t)?/практич/i:null;
-    const matches=k?all.filter(x=>k.test(x.label)):[];
-    return matches.length===1?matches[0].id:all.length===1?all[0].id:'';
+  async function hash(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+  function controls(){choose.disabled=folder.disabled=busy||reading;go.disabled=trial.disabled=busy||reading||!entries.length;stop.disabled=!busy;finalCheck.disabled=busy||reading;entries.forEach(e=>e.select.disabled=busy||reading||!!e.approved);}
+  choose.onclick=()=>{if(!busy&&!reading){pick.value='';pick.click();}};
+  folder.onclick=()=>{if(!busy&&!reading){dir.value='';dir.click();}};
+  async function load(files){
+    if(busy||reading)return;reading=true;entries=[];list.replaceChildren();controls();tell('Проверяю SHA-256...');
+    try{
+      const bad=[],seen=new Set();
+      for(const f of files){
+        if(!/\.(docx|doc|pdf|xlsx|zip|accdb|sql)$/i.test(f.name)||f.name.startsWith('~$')){bad.push(f.name);continue;}
+        if(!f.size||f.size>100*1024*1024){bad.push(f.name);continue;}
+        const digest=await hash(await f.arrayBuffer());
+        if(seen.has(digest)){bad.push('Дубликат: '+f.name);continue;}seen.add(digest);
+        const id=byHash.get(digest),div=el('div');div.style.cssText='margin:6px 0;border-top:1px solid #ddd;padding-top:5px';
+        const select=el('select');select.style.width='100%';
+        const blank=el('option','Выбери задание вручную');blank.value='';select.append(blank);
+        for(const t of targets.values()){const o=el('option',t.label+' ('+t.id+')');o.value=t.id;select.append(o);}
+        select.value=id||'';div.append(el('div',f.name),select,el('small',id?'SHA-256 проверенного V2 совпадает':'Не проверенный V2 — назначение вручную'));list.append(div);
+        entries.push({file:f,digest,approved:id||'',select});
+      }
+      tell('Выбрано файлов: '+entries.length+'. Проверь список.'+(bad.length?'\nПропущено: '+bad.join('; '):''));
+    }catch(e){entries=[];list.replaceChildren();tell('Ошибка выбора: '+e.message);}
+    finally{reading=false;controls();}
   }
-  choose.onclick=()=>{if(!busy){pick.value='';pick.click();}};
-  pick.onchange=()=>{
-    entries=[];list.replaceChildren();
-    for(const f of [...pick.files]){
-      if(!f.size||f.size>100*1024*1024){tell('Пустой или слишком большой файл: '+f.name);continue;}
-      const div=document.createElement('div');div.style.cssText='margin:6px 0;border-top:1px solid #ddd;padding-top:5px';
-      const text=document.createElement('div');text.textContent=f.name;const select=document.createElement('select');select.style.width='100%';
-      const blank=document.createElement('option');blank.value='';blank.textContent='Выбери задание';select.append(blank);
-      for(const x of targets.values()){const o=document.createElement('option');o.value=x.id;o.textContent=x.label+' ('+x.id+')';select.append(o);}
-      select.value=guess(f);div.append(text,select);list.append(div);entries.push({file:f,select});
-    }
-    go.disabled=!entries.length;tell('Проверь соответствие файлов заданиям.');
-  };
-  stop.onclick=()=>{cancelled=true;tell('Остановка. Не нажимай сохранение в незавершённой форме.');};
+  pick.onchange=()=>load([...pick.files]);dir.onchange=()=>load([...dir.files]);
+  stop.onclick=()=>{cancelled=true;tell('Остановка. Не сохраняй неполный редактор.');};
+  log.onclick=()=>{const blob=new Blob([JSON.stringify({schema:'rdc-assignment-run-v1',version:'1.5.6',history},null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='RDC_Assignment_Run_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);};
   function view(){
-    guard();try{const u=new URL(worker.location.href);if(u.origin!==location.origin||u.pathname!=='/mod/assign/view.php')return null;const d=worker.document;if(d.readyState==='loading')return null;return {u,d,r:d.querySelector('#region-main')};}catch{return null;}
+    guard();try{const u=new URL(worker.location.href);if(u.origin!==ORIGIN||u.pathname!==PATH)return null;const d=worker.document;if(d.readyState==='loading')return null;return {u,d,r:d.querySelector('#region-main')};}catch{return null;}
   }
-  async function wait(fn,why,ms=20000){
-    const end=Date.now()+ms;while(Date.now()<end){guard();const v=fn();if(v)return v;await delay(200);}throw Error(why);
-  }
-  const visible=e=>!!e&&!e.disabled&&!!e.getClientRects().length&&e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"]');
+  async function wait(fn,why,ms=30000){const end=Date.now()+ms;while(Date.now()<end){guard();const v=fn();if(v)return v;await delay(200);}throw Error(why);}
+  const visible=e=>!!e&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&!!e.getClientRects().length&&e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"]');
   const label=e=>norm(e.value||e.textContent||e.getAttribute('aria-label'));
   function formMatches(form,id,actions){
     if(!form)return false;
-    try{const u=new URL(form.action,location.href),fid=form.querySelector('input[name="id"]')?.value||u.searchParams.get('id'),a=form.querySelector('input[name="action"]')?.value||u.searchParams.get('action');
-      return u.origin===location.origin&&u.pathname==='/mod/assign/view.php'&&fid===id&&actions.includes(a);
+    try{const u=new URL(form.action,ORIGIN+PATH),fid=form.querySelector('input[name="id"]')?.value||u.searchParams.get('id'),a=form.querySelector('input[name="action"]')?.value||u.searchParams.get('action');
+      return u.origin===ORIGIN&&u.pathname===PATH&&fid===id&&actions.includes(a);
     }catch{return false;}
   }
   function unique(arr,msg){if(arr.length!==1)throw Error(msg+' ('+arr.length+')');return arr[0];}
   function attachments(r){
-    return [...r.querySelectorAll('.submissionstatustable .fileuploadsubmission a[href],.submissionstatustable a[href*="/assignsubmission_file/submission_files/"]')].filter((a,i,ar)=>ar.indexOf(a)===i).map(a=>({name:name(a.textContent),url:a.href}));
+    const map=new Map();
+    for(const a of r.querySelectorAll('.submissionstatustable a[href*="/assignsubmission_file/submission_files/"]')){
+      const n=name(a.textContent);if(n)map.set(n,{name:n,url:a.href});
+    }return map;
   }
-  async function hash(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-  async function verifyFile(a,file,digest){
-    const u=new URL(a.url);if(u.origin!==location.origin||!u.pathname.includes('/assignsubmission_file/submission_files/'))throw Error('Недопустимая ссылка на сохранённый файл');
+  function submission(r){
+    const table=r.querySelector('.submissionstatustable');if(!table)return '';
+    for(const tr of table.querySelectorAll('tr')){
+      if(/состояние ответа на задание|submission status/i.test(norm(tr.querySelector('th')?.textContent)))return norm(tr.querySelector('td')?.textContent);
+    }return '';
+  }
+  const submitted=s=>/^(отправлено на оценивание|отправлено на проверку|отправлено для оценивания|представлено для оценивания|submitted for grading|submitted)$/i.test(s);
+  function idle(m){return m.classList.contains('fm-loaded')&&!m.classList.contains('fm-loading')&&!m.classList.contains('fm-updating')&&![...m.querySelectorAll('.filemanager-loading,.filemanager-updating,.dndupload-uploadinprogress')].some(visible);}
+  function tiles(m){const out=new Map();for(const n of m.querySelectorAll('.fp-content .fp-filename')){if(!visible(n))continue;const s=name(n.textContent);if(s&&s!=='.'&&s!=='..')out.set(s,n);}return out;}
+  async function verifyFile(a,e){
+    const u=new URL(a.url);if(u.origin!==ORIGIN||!u.pathname.includes('/assignsubmission_file/submission_files/'))throw Error('Недопустимая ссылка на сохранённый файл');
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
     try{const res=await fetch(u.href,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-      if(!res.ok||new URL(res.url).origin!==location.origin)throw Error('Не удалось скачать файл для проверки');
-      const buf=await res.arrayBuffer();return buf.byteLength===file.size&&await hash(buf)===digest;
+      if(!res.ok||new URL(res.url).origin!==ORIGIN)throw Error('Не удалось скачать вложение для проверки');
+      const buf=await res.arrayBuffer();return buf.byteLength===e.file.size&&await hash(buf)===e.digest;
     }finally{clearTimeout(timer);}
   }
-  function tiles(manager){
-    const nodes=[...manager.querySelectorAll('.fp-content .fp-file,.fp-content .fp-filename')].filter(visible);
-    const map=new Map();
-    for(const node of nodes){
-      const tile=node.closest('.fp-file')||node;
-      const n=name(tile.querySelector('.fp-filename')?.textContent||tile.getAttribute('title')||node.textContent);
-      if(n&&n!=='.'&&n!=='..'&&/[\wа-яё]\.[a-z0-9]{1,10}$/i.test(n))map.set(n,tile);
+  function checkPage(v,t){
+    if(!v||v.u.searchParams.get('id')!==t.id||!v.r)throw Error('ID задания изменился');
+    const bodyCourse=[...v.d.body.classList].find(c=>/^course-\d+$/.test(c));
+    if(t.course&&bodyCourse&&bodyCourse!=='course-'+t.course)throw Error('ID курса не совпадает');
+  }
+  const summary=async t=>wait(()=>{const v=view();return v?.u.searchParams.get('id')===t.id&&v.r?.querySelector('.submissionstatustable')?v:null;},'Не открылась страница состояния задания');
+  async function assertSaved(v,j){
+    checkPage(v,j.target);const a=attachments(v.r);
+    if(a.size!==j.files.length)throw Error('Количество сохранённых файлов не совпало: '+a.size);
+    for(const e of j.files){guard();const item=a.get(name(e.file.name));if(!item||!await verifyFile(item,e))throw Error('SHA-256 сохранённого файла не совпал: '+e.file.name);}
+  }
+  async function pickerUpload(editor,e,expected){
+    guard();checkPage(view(),editor.target);
+    const m=editor.manager,d=editor.d,W=d.defaultView;
+    await wait(()=>idle(m),'Файловый менеджер не готов');
+    const add=unique([...m.querySelectorAll('.fp-btn-add a,.fp-btn-add button')].filter(visible),'Кнопка «Добавить» не распознана');add.click();
+    const pickerId=m.id.replace(/^filemanager-/,'filepicker-');
+    if(pickerId===m.id)throw Error('Не распознан ID менеджера');
+    const getPicker=()=>{const x=d.getElementById(pickerId);return visible(x)?x:null;};
+    const pickRoot=await wait(getPicker,'Не открылся штатный выбор файла');
+    if(!pickRoot.querySelector('input[type=file][name=repo_upload_file]')||!visible(pickRoot.querySelector('input[type=file][name=repo_upload_file]'))){
+      const tab=unique([...pickRoot.querySelectorAll('.fp-repo .fp-repo-name')].filter(x=>visible(x)&&/^(загрузить файл|upload a file)$/i.test(norm(x.textContent))),'Не найдена вкладка загрузки');
+      (tab.closest('a')||tab).click();
     }
-    return map;
+    const input=await wait(()=>{const x=getPicker()?.querySelector('input[type=file][name=repo_upload_file]');return visible(x)?x:null;},'Не появилось поле «Вложение»');
+    const f=new W.File([e.file],e.file.name,{type:e.file.type,lastModified:e.file.lastModified});
+    const dt=new W.DataTransfer();dt.items.add(f);input.files=dt.files;
+    input.dispatchEvent(new W.Event('input',{bubbles:true}));input.dispatchEvent(new W.Event('change',{bubbles:true}));
+    if(input.files.length!==1||input.files[0].name!==f.name||input.files[0].size!==f.size)throw Error('Не удалось установить выбранный файл');
+    const title=getPicker()?.querySelector('input[name=title]');if(title&&title.value){title.value='';title.dispatchEvent(new W.Event('change',{bubbles:true}));}
+    const upload=unique([...getPicker().querySelectorAll('button.fp-upload-btn')].filter(x=>visible(x)&&/^(загрузить этот файл|upload this file)$/i.test(label(x))),'Не распознана кнопка загрузки');
+    guard();checkPage(view(),editor.target);upload.click();
+    await wait(()=>!getPicker()&&idle(m)&&tiles(m).has(name(f.name)),'Файл не появился после штатной загрузки. Скачай диагностику рабочей вкладки.',90000);
+    expected.add(name(f.name));const actual=tiles(m);
+    if(actual.size!==expected.size||[...expected].some(n=>!actual.has(n)))throw Error('В редакторе неожиданный состав файлов');
   }
-  function dialogs(d){return [...d.querySelectorAll('.moodle-dialogue,.moodle-dialogue-base,.filemanager .fp-select,.fp-select,.fp-dlg,[role="dialog"],.modal.show,.modal.in')].filter(visible);}
-  async function removeDraft(manager,old){
-    const tile=tiles(manager).get(old);if(!tile)throw Error('Старый файл не найден в редакторе');
-    const hit=tile.querySelector('a,.fp-filename')||tile;hit.click();
-    const d=manager.ownerDocument;
-    const del=await wait(()=>{const a=[...new Set(dialogs(d).flatMap(x=>[...x.querySelectorAll('.fp-file-delete,button,input[type="button"],a')]))].filter(e=>visible(e)&&(/^(удалить|delete)$/i.test(label(e))||e.matches('.fp-file-delete')));return a.length===1?a[0]:null;},'Не распознана кнопка удаления файла');
-    del.click();
-    const action=await wait(()=>{if(!tiles(manager).has(old))return {done:true};const a=[...new Set(dialogs(d).flatMap(x=>[...x.querySelectorAll('.fp-dlg-butconfirm,button,input[type="button"]')]))].filter(e=>visible(e)&&(/^(да|удалить|ок|ok|yes|delete)$/i.test(label(e))||e.matches('.fp-dlg-butconfirm')));return a.length===1?{button:a[0]}:null;},'Не распознано подтверждение удаления из черновика');
-    if(action.button)action.button.click();
-    await wait(()=>!tiles(manager).has(old)&&!manager.classList.contains('fm-updating'),'Старый файл остался в черновике');
+  async function finish(v,j,auto){
+    await assertSaved(v,j);const s=submission(v.r);
+    if(submitted(s))return {status:'submitted',state:s};
+    if(!auto)return {status:'saved',state:s};
+    if(!/черновик|draft|не отправлено/i.test(s))return {status:'manual',state:s,reason:'Не распознан статус после сохранения'};
+    const b=[...v.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(отправить (?:ответ|задание|на оценивание|на проверку)(?: на (?:задание|оценивание|проверку))?|submit assignment)$/i.test(label(e))&&formMatches(e.form,j.target.id,['submit','submitconfirm']));
+    if(b.length!==1)return {status:'manual',state:s,reason:'Отдельная кнопка отправки не распознана'};
+    guard();checkPage(view(),j.target);b[0].click();
+    // Never auto-accept declarations, checkboxes, or an unobserved confirmation form.
+    const next=await wait(()=>{const x=view();if(!x||x.u.searchParams.get('id')!==j.target.id)return null;if(x.r&&submitted(submission(x.r)))return {done:x};if(x.d!==v.d&&x.r)return {manual:x};return null;},'После отправки нет подтверждения',30000);
+    if(next.manual)return {status:'manual',state:s,reason:'Открылась дополнительная форма. Проверь её вручную и скачай диагностику.'};
+    await assertSaved(next.done,j);return {status:'submitted',state:submission(next.done.r)};
   }
-  async function uploadOne(entry){
-    const t=entry.target,f=entry.file,digest=await hash(await f.arrayBuffer());
-    guard();worker.location.replace(t.url);
-    const initial=await wait(()=>{const v=view();return v?.u.searchParams.get('id')===t.id&&v.r?.querySelector('.submissionstatustable,.submissionaction')&&!v.u.searchParams.get('action')?v:null;},'Страница задания не открылась');
-    const old=attachments(initial.r);
-    const same=old.find(a=>a.name===name(f.name));
-    if(same&&await verifyFile(same,f,digest))return 'Уже загружен, SHA-256 совпадает';
-    if(initial.r.querySelector('.submissionstatussubmitted,.submissionstatusgraded'))throw Error('Ответ уже отправлен; автоматическое изменение запрещено');
-    if(old.length&&(!replace.checked||old.length!==1))throw Error('В задании есть файлы. Разреши замену единственного файла или проверь вручную');
-    const edit=unique([...initial.r.querySelectorAll('button[type="submit"],input[type="submit"]')].filter(e=>visible(e)&&/^(редактировать ответ|добавить ответ(?: на задание)?|добавить задание|edit submission|add submission)$/i.test(label(e))&&formMatches(e.form,t.id,['editsubmission'])),'Не найдена однозначная кнопка редактора');
+  async function uploadJob(j,auto){
+    const t=j.target;guard();worker.location.replace(t.url);
+    const initial=await summary(t);checkPage(initial,t);
+    const old=attachments(initial.r),s=submission(initial.r);
+    // Exact already-uploaded files may be skipped or completed; never change an existing different response.
+    if(old.size){await assertSaved(initial,j);return finish(initial,j,auto);}
+    if(submitted(s)||initial.r.querySelector('.submissionstatussubmitted,.submissionstatusgraded')||!/(ни одной попытки|no attempt|no submission|вы пока не предоставили)/i.test(s))throw Error('Состояние не позволяет безопасно создать новый ответ: '+s);
+    const edit=unique([...initial.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(добавить ответ(?: на задание)?|add submission)$/i.test(label(e))&&formMatches(e.form,t.id,['editsubmission'])),'Не найдена однозначная кнопка добавления ответа');
     guard();edit.click();
-    const editor=await wait(()=>{const v=view();if(!v||v.u.searchParams.get('id')!==t.id)return null;const forms=[...v.d.querySelectorAll('form')].filter(x=>formMatches(x,t.id,['savesubmission'])&&x.method.toLowerCase()==='post');if(forms.length!==1)return null;const managers=[...forms[0].querySelectorAll('.filemanager')].filter(visible);return managers.length===1?{...v,form:forms[0],manager:managers[0]}:null;},'Не распознан редактор Moodle (нужна диагностика страницы редактирования)');
-    await wait(()=>editor.manager.querySelector('.fp-content')&&!editor.manager.classList.contains('fm-loading')&&!editor.manager.classList.contains('fm-updating'),'Файловый менеджер не готов');
-    await delay(500);guard();
-    const existing=tiles(editor.manager);
-    if(old.length){
-      if(existing.size!==1||!existing.has(old[0].name))throw Error('Состав черновика не совпадает с сохранённым ответом');
-      await removeDraft(editor.manager,old[0].name);
-    }else if(existing.size)throw Error('В редакторе найдены неожиданные файлы');
-    guard();const W=editor.d.defaultView;
-    const dt=new W.DataTransfer();dt.items.add(f);
-    const target=editor.manager.querySelector('.fp-content');
-    // Moodle's native filemanager handles the file upload through its own repository.
-    for(const type of ['dragenter','dragover','drop'])target.dispatchEvent(new W.DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));
-    await wait(()=>tiles(editor.manager).has(name(f.name))&&!editor.manager.classList.contains('fm-updating')&&!editor.manager.classList.contains('fm-loading'),'Новый файл не появился в менеджере. Нужна диагностика открытого редактора',60000);
-    if(tiles(editor.manager).size!==1)throw Error('В черновике найден лишний файл; сохранение отменено');
-    const save=unique([...editor.form.querySelectorAll('input[type="submit"],button[type="submit"]')].filter(e=>visible(e)&&(/^(сохранить изменения|сохранить|save changes)$/i.test(label(e)))&&e.name!=='cancel'),'Кнопка сохранения не распознана');
-    guard();save.click();
-    const final=await wait(()=>{const v=view();if(!v||v.u.searchParams.get('id')!==t.id||!v.r?.querySelector('.submissionstatustable'))return null;const files=attachments(v.r);return files.length===1&&files[0].name===name(f.name)?files[0]:null;},'Сайт не подтвердил сохранение файла',30000);
-    if(!await verifyFile(final,f,digest))throw Error('Сохранённый файл не совпадает с выбранным по SHA-256');
-    return 'Сохранён, SHA-256 совпадает';
+    const editor=await wait(()=>{const v=view();if(!v||v.u.searchParams.get('id')!==t.id)return null;const forms=[...v.d.querySelectorAll('.editsubmissionform form')].filter(f=>formMatches(f,t.id,['savesubmission'])&&f.method.toLowerCase()==='post');if(forms.length!==1)return null;const managers=[...forms[0].querySelectorAll('.filemanager')].filter(visible);return managers.length===1?{...v,form:forms[0],manager:managers[0],target:t}:null;},'Не распознан редактор Moodle');
+    checkPage(editor,t);await wait(()=>idle(editor.manager),'Файловый менеджер не готов');if(tiles(editor.manager).size||!editor.manager.classList.contains('fm-nofiles'))throw Error('Редактор не пуст; ничего не изменено');
+    const restriction=norm(editor.manager.querySelector('.fp-restrictions')?.textContent);
+    const max=restriction.match(/максимальное количество прикрепленных файлов:\s*(\d+)/i);
+    if(!max||j.files.length>Number(max[1]))throw Error('Лимит вложений не подтверждён: '+restriction);
+    const sz=restriction.match(/максимальный размер новых файлов:\s*([\d.,]+)\s*(мбайт|кбайт|гбайт|байт|mb|kb|gb|bytes)/i);
+    if(!sz)throw Error('Лимит размера не подтверждён: '+restriction);
+    const units=/^(мбайт|mb)$/i.test(sz[2])?1048576:/^(кбайт|kb)$/i.test(sz[2])?1024:/^(гбайт|gb)$/i.test(sz[2])?1073741824:1;
+    if(j.files.some(e=>e.file.size>Number(sz[1].replace(',','.'))*units))throw Error('Файл превышает лимит сайта');
+    const expected=new Set();for(const e of j.files){tell('Загрузка: '+t.label+'\n'+e.file.name);await pickerUpload(editor,e,expected);}
+    await wait(()=>idle(editor.manager),'Менеджер занят');if(tiles(editor.manager).size!==j.files.length||j.files.some(e=>!tiles(editor.manager).has(name(e.file.name))))throw Error('Неполный набор — сохранение отменено');
+    const save=unique([...editor.form.querySelectorAll('input#id_submitbutton[name=submitbutton],button#id_submitbutton[name=submitbutton]')].filter(e=>visible(e)&&/^(сохранить|сохранить изменения|save changes)$/i.test(label(e))),'Кнопка сохранения не распознана');
+    guard();checkPage(view(),t);save.click();
+    const after=await summary(t);return finish(after,j,auto);
   }
-  go.onclick=async()=>{
-    if(busy)return;const used=new Set();
-    const jobs=entries.map(e=>({file:e.file,target:targets.get(e.select.value)}));
-    if(jobs.some(j=>!j.target||used.has(j.target.id)||(used.add(j.target.id),false))){tell('Укажи разные задания для каждого файла.');return;}
-    if(!confirm(jobs.map(j=>j.file.name+' → '+j.target.label).join('\n')+'\n\nСохранить эти файлы как черновики?'+(replace.checked?' Разрешена замена одного старого файла в каждом задании.':' Старые файлы не удаляются.')))return;
-    worker=window.open('about:blank','_blank');if(!worker){tell('Разреши всплывающие окна.');return;}
-    busy=true;cancelled=false;choose.disabled=go.disabled=replace.disabled=true;stop.disabled=false;entries.forEach(e=>e.select.disabled=true);
-    const results=[];
-    try{for(let i=0;i<jobs.length;i++){guard();const j=jobs[i];tell('Загрузка '+(i+1)+'/'+jobs.length+'\n'+j.target.label+'\n'+j.file.name);const result=await uploadOne(j);results.push(j.target.label+': '+result);}
-      tell('Готово: '+results.length+'/'+jobs.length+'\n'+results.join('\n')+'\nФайлы сохранены. Отправка на проверку не выполнялась.');
-    }catch(e){tell(results.join('\n')+'\nОстановка: '+String(e.message||e)+'\nРабочая вкладка оставлена открытой. Не сохраняй неполный черновик.');}
-    finally{busy=false;choose.disabled=go.disabled=replace.disabled=false;stop.disabled=true;entries.forEach(e=>e.select.disabled=false);}
-  };
-  tell('Выбери готовые отчёты.');
+  function group(){
+    const map=new Map(),used=new Set();
+    for(const e of entries){const t=targets.get(e.select.value);if(!t||e.approved&&t.id!==e.approved)throw Error('Не назначен файл: '+e.file.name);const key=t.id+'|'+name(e.file.name).toLowerCase();if(used.has(key))throw Error('Дублирующееся имя файла');used.add(key);if(!map.has(t.id))map.set(t.id,{target:t,files:[]});map.get(t.id).files.push(e);}
+    for(const j of map.values()){const required=approved.filter(a=>a[0]===j.target.id).map(a=>a[3]);if(j.files.some(e=>e.approved)&&required.some(h=>!j.files.some(e=>e.digest===h)))throw Error('Неполный проверенный комплект: '+j.target.label);}
+    return [...map.values()];
+  }
+  async function run(first){
+    if(busy||reading)return;let jobs;try{jobs=group();}catch(e){tell(e.message);return;}
+    if(first)jobs=jobs.slice(0,1);if(!jobs.length)return;
+    const auto=finalCheck.checked;
+    if(!confirm(jobs.map(j=>j.target.label+' ['+j.target.id+']\n'+j.files.map(e=>'  '+e.file.name).join('\n')).join('\n\n')+'\n\n'+(auto?'Загрузить, сохранить и при возможности отправить на оценивание?':'Только загрузить и сохранить?')+'\nСуществующие другие файлы не будут заменены.'))return;
+    if(!worker||worker.closed)worker=window.open('about:blank','_blank');if(!worker){tell('Разреши всплывающие окна.');return;}
+    busy=true;cancelled=false;controls();let success=0;
+    try{
+      for(const j of jobs){guard();tell('Задание '+(success+1)+'/'+jobs.length+': '+j.target.label);const record={id:j.target.id,files:j.files.map(e=>({name:e.file.name,size:e.file.size,sha256:e.digest})),at:new Date().toISOString(),status:'running'};history.push(record);
+        try{Object.assign(record,await uploadJob(j,auto));if(record.status==='manual')throw Error(record.reason);success++;}catch(e){record.error=String(e.message||e);if(record.status==='running')record.status='error';throw e;}
+      }
+      tell('Готово: '+success+'/'+jobs.length+' заданий.\n'+history.map(h=>h.id+': '+h.status+(h.state?' — '+h.state:'')).join('\n')+'\nСкачай журнал.');
+    }catch(e){tell('Остановка после '+success+'/'+jobs.length+': '+String(e.message||e)+'\nРабочая вкладка открыта. Проверь её; не сохраняй неполный ответ. Скачай журнал и диагностику.');}
+    finally{busy=false;controls();}
+  }
+  trial.onclick=()=>run(true);go.onclick=()=>run(false);controls();tell('Выбери папку с восемью отчётами V2 или отдельные файлы.');
 })();
 
 /* Shared panel controls. UI-only: never change the collector's jobs or native quiz navigation. */
