@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.63
+// @version      1.5.64
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -142,7 +142,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.63', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.64', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1586,7 +1586,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.63';
+  const ORIGIN = location.origin, VERSION = '1.5.64';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -2054,7 +2054,7 @@ const RDCReviewAudit=(()=>{
         if(p.dataset.englishCompact)return;
         p.dataset.englishCompact='1';
         p.style.width='285px';p.style.maxHeight='48vh';p.style.overflow='auto';p.style.padding='9px';
-        const title=p.querySelector('b');if(title)title.textContent='Английский · SCORM v1.5.63';
+        const title=p.querySelector('b');if(title)title.textContent='Английский · SCORM v1.5.64';
         const key='rdc-english-actions-v1';
 
     const actionDB='rdc-english-actions-db-v1',actionPref='rdc-english-recording-v1',actionEpoch='rdc-english-actions-epoch-v1';
@@ -2133,9 +2133,9 @@ const RDCReviewAudit=(()=>{
           try{
             const all=await readActions();
             const merged=new Map(all.map(x=>[x.eventId,x]));for(const x of events)if(x.generation===actionGeneration())merged.set(x.eventId,x);
-            const out={schema:'rdc-english-actions-all-v1',version:'1.5.63',exportedAt:iso(),events:[...merged.values()].sort((a,b)=>a.at.localeCompare(b.at)),frames:docs().map(d=>({...context(d),exercises:exerciseInventory(d)})),writeError:writeError||null,limitations:['Только доступные учебные страницы; без введённого текста, паролей, cookies и параметров сессии.']};
+            const out={schema:'rdc-english-actions-all-v1',version:'1.5.64',exportedAt:iso(),events:[...merged.values()].sort((a,b)=>a.at.localeCompare(b.at)),frames:docs().map(d=>({...context(d),exercises:exerciseInventory(d)})),writeError:writeError||null,limitations:['Только доступные учебные страницы; без введённого текста, паролей, cookies и параметров сессии.']};
             saveActionsFile(out);
-          }catch(e){msg('Ошибка чтения общего журнала: '+scrub(e.message||e));saveActionsFile({schema:key,version:'1.5.63',events,partial:true});}
+          }catch(e){msg('Ошибка чтения общего журнала: '+scrub(e.message||e));saveActionsFile({schema:key,version:'1.5.64',events,partial:true});}
         }
         function button(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=fn;b.style.cssText='padding:7px 4px;cursor:pointer;border:0;border-radius:5px;font:600 12px Arial;white-space:normal;margin:0';return b;}
         const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0';
@@ -2285,6 +2285,13 @@ const RDCReviewAudit=(()=>{
         {"pkg":"692795","prompt":"Department which hires new employees and organizes training - ... .","options":["Marketing","Production","Research and Development (R&D)","Human Resources (HR)"],"answer":"Human Resources (HR)"},
         {"pkg":"692795","prompt":"Match between a sentence and a missing word or expression.","pairs":[["Human Resource Department","... hires new employees and organizes training."],["degree","\"What ... did you do at York?\" - \"Geography.\""],["His mother language","... is English, and he is an Englishman."]]},
         {"pkg":"692795","prompt":"Match between a sentence and a missing word or expression.","pairs":[["the customer","The company's simple strategy is to focus on ... ."],["employer","I'm very lucky - I love my job and my chief is the ideal ... ."],["employee","If any ... needs to take time off, he should contact the Human Resource Department."]]}
+,
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the words and expressions with their meanings.","pairs":[["to participate","to work jointly on an activity or project"],["to acquire","to acquire new information or skill"],["career","line of business"],["opportunity","a chance or possibility for progress or profit"],["to set somebody apart from somebody","to distinguish someone or something from the rest, typically with an identifying feature"],["to major","to study or train in a specific field"]]},
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the words and expressions with their meanings.","pairs":[["a fresher","someone who is new to a task or activity, or has only recently started"],["transferable","capable of being transmitted from one place or person to another one"],["to pride oneself on","to proudly have or show off something"],["to hone","to develop or perform work on something to improve it"],["responsible","having an obligation as part of one's role"]]},
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the words and expressions with their meanings.","pairs":[["to oversee","to look after and make decisions about, especially in a position of leadership"],["implementation","the process of moving an idea from concept to reality"],["full-time","working permanently in or committed to a particular profession"],["for the position of","for a role performed as part of one's job"]]},
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the words and expressions with their meanings.","pairs":[["to resolve","to find a solution to an issue or problem through reasoning"],["last job","previous job"],["product turn out","product manufacture"],["part-time worker","the opposite of full-time worker"]]},
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the word/expression and its meaning.","pairs":[["execution","the process or activity of running a business, organization, etc."],["to inspire people","to motivate or animate, especially towards the accomplishment of a goal"],["schedule","one's day-to-day plans or timetable"],["impressive","producing strong feelings and emotions"]]},
+        {"pkg":"692801","title":"New Word Bank - Part 2. Mock Interview","prompt":"Match the words and expressions with their meanings.","pairs":[["to contribute","to add a certain quality or feature to something"],["to initiate project","to start, activate or put into action"],["motivated","having or showing ambition and a willingness to work hard towards achieving one's goals"],["to identify a problem","to recognise problem"]]}
       ];
       const states=new Map(),txt=e=>norm(e?.innerText),setEq=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x));
       let active=null;
@@ -2410,12 +2417,12 @@ const RDCReviewAudit=(()=>{
           if(mv.orderOnly?txt(mv.left[i])!==st.lastWord:(!aa||!bb||Math.abs((aa.y+aa.height/2)-(bb.y+bb.height/2))>Math.max(12,bb.height*.25)))return fail('Перетаскивание не подтверждено; отправка запрещена');
           st.tried.add(st.lastWord);st.stage='initial';
         }
-        const aligned=mv.left.every((e,i)=>txt(e)===mv.desired[i]&&(mv.orderOnly?e.classList.contains('quiz-match__item--matched'):Math.abs((e.getBoundingClientRect().y+e.getBoundingClientRect().height/2)-(mv.right[i].getBoundingClientRect().y+mv.right[i].getBoundingClientRect().height/2))<=Math.max(12,mv.right[i].getBoundingClientRect().height*.25)));
+        const aligned=mv.left.every((e,i)=>txt(e)===mv.desired[i]&&e.classList.contains('quiz-match__item--matched')&&(mv.orderOnly?true:Math.abs((e.getBoundingClientRect().y+e.getBoundingClientRect().height/2)-(mv.right[i].getBoundingClientRect().y+mv.right[i].getBoundingClientRect().height/2))<=Math.max(12,mv.right[i].getBoundingClientRect().height*.25)));
         if(aligned&&usable(submit)){
           if(!click(submit,d))return fail('SUBMIT перекрыта');
           st.stage='submitted';st.at=Date.now();notify('known_practice_submit',{question:spec.prompt,pairs:spec.pairs});return 'working';
         }
-        const i=mv.desired.findIndex((w,j)=>txt(mv.left[j])!==w||(!mv.orderOnly&&!st.tried.has(w)));
+        const i=mv.desired.findIndex((w,j)=>txt(mv.left[j])!==w||!mv.left[j].classList.contains('quiz-match__item--matched'));
         if(i<0)return fail('Все перемещения выполнены, но SUBMIT не активна');
         const word=mv.desired[i],src=mv.left.find(e=>txt(e)===word)?.querySelector('.quiz-match__item-wrapper'),dst=mv.right[i];
         if(frontier(d)!==block||!src||!usable(src)||!drag(d,src,dst))return fail('Перетаскивание недоступно; требуется ручное действие');
@@ -3791,7 +3798,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.63',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.64',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -5520,7 +5527,7 @@ const RDCReviewAudit=(()=>{
   if(location.pathname.startsWith('/mod/questionnaire/')){worker();return;}
 
   const panel=document.createElement('div');panel.id='rdc-survey-audit';panel.style.cssText='position:fixed;left:16px;bottom:16px;width:345px;max-width:90vw;max-height:65vh;overflow:auto;background:#142236;color:white;border:1px solid #53677e;border-radius:10px;padding:12px;z-index:2147483647;font:13px/1.4 Arial,sans-serif';
-  const heading=document.createElement('strong');heading.textContent='Анкеты всех дисциплин · v1.5.63';const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:8px 0';const results=document.createElement('div');const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
+  const heading=document.createElement('strong');heading.textContent='Анкеты всех дисциплин · v1.5.64';const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:8px 0';const results=document.createElement('div');const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
   function btn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.onclick=fn;controls.append(b);return b;}
   const run=btn('Собрать все анкеты',scan),stop=btn('Стоп',()=>controller?.abort()),save=btn('Скачать JSON',download);stop.disabled=true;save.disabled=true;
   panel.append(heading,status,controls,results);document.body.append(panel);
@@ -5535,7 +5542,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller||fillAbort)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.63',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.64',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
@@ -5566,14 +5573,14 @@ const RDCReviewAudit=(()=>{
     trace('prepare_clicked');try{if(!last)throw Error('Сначала собери анкеты или импортируй JSON');if(reviewSource!==last||!reviewBody.childElementCount)buildReview();revealReview();}catch(e){say(String(e.message||e));trace('prepare_error',{error:clean(e.message||e)});downloadQueueLog();}
   });
   const logKey='rdc-survey-queue-log-v1',resultLog=parse(localStorage,logKey)?.events||[];let fillAbort=null,fillWindow=null;
-  const persistLog=()=>{try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.63',events:resultLog}));}catch{}};
+  const persistLog=()=>{try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.64',events:resultLog}));}catch{}};
   const resultButton=btn('Лог заполнения',downloadQueueLog);
   function downloadQueueLog(){
-    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.63',exportedAt:now(),page:location.pathname,scanVersion:last?.version||null,pending:last?.pending?.length||0,status:status.textContent,events:resultLog},null,2)],{type:'application/json'}));a.href=u;a.download='RDC_Survey_Queue_'+now().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.64',exportedAt:now(),page:location.pathname,scanVersion:last?.version||null,pending:last?.pending?.length||0,status:status.textContent,events:resultLog},null,2)],{type:'application/json'}));a.href=u;a.download='RDC_Survey_Queue_'+now().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
   }
   resultButton.disabled=false;
   function trace(state,extra={}){resultLog.push({at:now(),state,...extra});if(resultLog.length>1000)resultLog.splice(0,resultLog.length-1000);persistLog();}
-  trace('panel_ready',{version:'1.5.63'});
+  trace('panel_ready',{version:'1.5.64'});
   const cache=()=>{try{localStorage.setItem(surveyCache,JSON.stringify(last));}catch{}};
   imp.onchange=async()=>{try{
     if(controller||fillAbort)throw Error('Сначала останови текущую очередь');
@@ -5828,7 +5835,7 @@ const RDCReviewAudit=(()=>{
   }
   if(course){
     const p=document.createElement('div');p.id='rdc-english-batch';p.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483647;width:300px;max-width:90vw;background:#142236;color:white;border:1px solid #53677e;border-radius:8px;padding:9px;font:13px/1.35 Arial;';
-    const title=document.createElement('b');title.textContent='Английский · пакетный сбор v1.5.63';
+    const title=document.createElement('b');title.textContent='Английский · пакетный сбор v1.5.64';
     const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:7px 0';
     const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:5px';
     const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('div');summary.textContent='Модули и результаты';details.append(summary,list);
@@ -5836,7 +5843,7 @@ const RDCReviewAudit=(()=>{
     const say=t=>status.textContent=t;
     function button(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=fn;b.style.cssText='padding:8px 4px;border:0;border-radius:5px;cursor:pointer;font:600 12px Arial';return b;}
     const start=button('▶ Собрать все',()=>launch(false)),resume=button('Продолжить сбор',()=>launch(true)),stop=button('■ Стоп / сброс',stopAll),save=button('Скачать ZIP',download);
-    const actionsBtn=button('Скачать все действия',async()=>{try{saveActionsFile({schema:'rdc-english-actions-all-v1',version:'1.5.63',events:await readActions()});}catch(e){say('Ошибка журнала: '+clean(e.message||e));}});actionsBtn.style.gridColumn='1 / -1';grid.append(start,stop,save,resume,actionsBtn);p.append(title,status,grid,details);document.body.append(p);
+    const actionsBtn=button('Скачать все действия',async()=>{try{saveActionsFile({schema:'rdc-english-actions-all-v1',version:'1.5.64',events:await readActions()});}catch(e){say('Ошибка журнала: '+clean(e.message||e));}});actionsBtn.style.gridColumn='1 / -1';grid.append(start,stop,save,resume,actionsBtn);p.append(title,status,grid,details);document.body.append(p);
     function persist(){write(manifestKey,run);}
     function getResult(id){return run?read(resultKey({runId:run.runId,id})):null;}
     function render(){
@@ -5852,14 +5859,14 @@ const RDCReviewAudit=(()=>{
     async function download(){
       if(!run)return;
       const modules=run.items.map(x=>({...x,result:getResult(x.id)}));
-      const report=({schema:'rdc-english-all-scorm-v1',version:'1.5.63',courseId:'13544',exportedAt:iso(),runId:run.runId,state:run.state,modules,summary:{modules:modules.length,captured:modules.filter(x=>x.result?.questions?.length).length,questions:modules.reduce((n,x)=>n+(x.result?.questions||[]).filter(q=>q.state!=='answered').length,0)},limitations:['Только открытые штатно доступные материалы; вопросы за обязательными блокировками требуют повторного сбора.','Статус сбора не является оценкой или подтверждением выполнения.']});
+      const report=({schema:'rdc-english-all-scorm-v1',version:'1.5.64',courseId:'13544',exportedAt:iso(),runId:run.runId,state:run.state,modules,summary:{modules:modules.length,captured:modules.filter(x=>x.result?.questions?.length).length,questions:modules.reduce((n,x)=>n+(x.result?.questions||[]).filter(q=>q.state!=='answered').length,0)},limitations:['Только открытые штатно доступные материалы; вопросы за обязательными блокировками требуют повторного сбора.','Статус сбора не является оценкой или подтверждением выполнения.']});
       try{
         const rows=await archiveRows(report.runId),entries=[];
         const add=(path,text)=>entries.push({path,bytes:encoder.encode(text)});
         report.archive={snapshots:rows.length,truncated:rows.filter(x=>x.truncated).length,mode:'rendered-dom',scripts:'inventory-only',media:'references-only'};
         try{
           const actions=await readActions();report.archive.actions=actions.length;
-          add('actions/all_actions.json',JSON.stringify({schema:'rdc-english-actions-all-v1',version:'1.5.63',events:actions},null,2));
+          add('actions/all_actions.json',JSON.stringify({schema:'rdc-english-actions-all-v1',version:'1.5.64',events:actions},null,2));
         }catch(e){report.archive.actionsError=clean(e.message||e);}
         add('manifest.json',JSON.stringify(report,null,2));
         for(const m of modules){const base='modules/'+m.id+'/';add(base+'questions.json',JSON.stringify(m.result?.questions||[],null,2));add(base+'material.json',JSON.stringify(m.result?.pages||[],null,2));add(base+'events.json',JSON.stringify(m.result?.events||[],null,2));}
@@ -6441,7 +6448,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||location.origin!=='https://edu.rosdistant.ru'||!document.body)return;
-  const VERSION='1.5.63', KEY='rdc-english-deep-run-v1', DB='rdc-english-deep-db-v1', STORE='records';
+  const VERSION='1.5.64', KEY='rdc-english-deep-run-v1', DB='rdc-english-deep-db-v1', STORE='records';
   const targets={
     '228606':{name:'Mock Interview',a:'1658',sco:'3520'},
     '228607':{name:'Negotiate Your Salary',a:'1659',sco:'3522'},
@@ -6697,3 +6704,146 @@ const RDCReviewAudit=(()=>{
   document.addEventListener('visibilitychange',()=>{if(active()&&!document.hidden)scan('visible');});
 })();
 
+
+
+/* User-initiated visible English matching practice, independent of batch collection. */
+(() => {
+  'use strict';
+  if(window.top!==window.self||location.origin!=='https://edu.rosdistant.ru'||location.pathname!=='/mod/scorm/player.php'||!document.body)return;
+  const u=new URL(location.href), knownPlayers=new Set(['1658:3520','1659:3522','1660:3524','1662:3528']);
+  const norm=s=>String(s??'').replace(/\u00a0/g,' ').replace(/[’‘]/g,"'").replace(/\s+/g,' ').replace(/\s*([.,])\s*/g,'$1').replace(/\s*-\s*/g,'-').trim().toLowerCase();
+  const shown=RDCMatchReview.visual, sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const setsEqual=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x));
+  const mockPairs=[[["to participate","to work jointly on an activity or project"],["to acquire","to acquire new information or skill"],["career","line of business"],["opportunity","a chance or possibility for progress or profit"],["to set somebody apart from somebody","to distinguish someone or something from the rest, typically with an identifying feature"],["to major","to study or train in a specific field"]],[["a fresher","someone who is new to a task or activity, or has only recently started"],["transferable","capable of being transmitted from one place or person to another one"],["to pride oneself on","to proudly have or show off something"],["to hone","to develop or perform work on something to improve it"],["responsible","having an obligation as part of one's role"]],[["to oversee","to look after and make decisions about, especially in a position of leadership"],["implementation","the process of moving an idea from concept to reality"],["full-time","working permanently in or committed to a particular profession"],["for the position of","for a role performed as part of one's job"]],[["to resolve","to find a solution to an issue or problem through reasoning"],["last job","previous job"],["product turn out","product manufacture"],["part-time worker","the opposite of full-time worker"]],[["execution","the process or activity of running a business, organization, etc."],["to inspire people","to motivate or animate, especially towards the accomplishment of a goal"],["schedule","one's day-to-day plans or timetable"],["impressive","producing strong feelings and emotions"]],[["to contribute","to add a certain quality or feature to something"],["to initiate project","to start, activate or put into action"],["motivated","having or showing ambition and a willingness to work hard towards achieving one's goals"],["to identify a problem","to recognise problem"]]];
+  function docs(){
+    const out=[],seen=new Set();
+    function visit(d,depth){if(!d?.body||depth>8||seen.has(d))return;seen.add(d);try{if(d.location.origin!==location.origin)return;}catch{return;}
+      if(/^\/pluginfile\.php\/\d+\/mod_scorm\/content\/.+\/scormcontent\//.test(d.location.pathname))out.push(d);
+      for(const f of d.querySelectorAll('iframe,frame'))try{visit(f.contentDocument,depth+1);}catch{}
+    }visit(document,0);return out;
+  }
+  function allowed(d){
+    if(knownPlayers.has(u.searchParams.get('a')+':'+u.searchParams.get('scoid')))return true;
+    try{const p=new URL(window.opener.location.href);if(p.origin===location.origin&&p.pathname==='/mod/scorm/view.php'&&['228606','228607','228610','228611','228612'].includes(p.searchParams.get('id')))return true;}catch{}
+    return /\bemail communication at work\b/i.test(d.title);
+  }
+  function rootOf(d){
+    const roots=Array.from(d.querySelectorAll('.quiz-card__main')).filter(b=>shown(b)&&b.querySelector('.quiz-match'));
+    const candidates=roots.filter(b=>!b.querySelector('.quiz-match--completed'));
+    const ranked=(candidates.length?candidates:roots).map(b=>{const r=b.getBoundingClientRect();return {b,dist:Math.abs(r.top+r.height/2-d.defaultView.innerHeight/2)};}).sort((a,b)=>a.dist-b.dist);
+    return ranked[0]?.b||null;
+  }
+  function current(block){
+    const v=RDCMatchReview.lists(block);
+    if(!v||v.left.length!==v.right.length||v.left.length<2||v.left.length>16)return null;
+    const words=v.words.map(norm),defs=v.definitions.map(norm);
+    if(words.some(x=>!x)||defs.some(x=>!x)||new Set(words).size!==words.length||new Set(defs).size!==defs.length)return null;
+    return {...v,words,defs,matched:v.left.map(e=>e.classList.contains('quiz-match__item--matched'))};
+  }
+  function semantic(v,d){
+    if(!d.location.pathname.startsWith('/pluginfile.php/692801/mod_scorm/content/'))return null;
+    const exact=mockPairs.filter(p=>setsEqual(v.words,p.map(x=>norm(x[0])))&&setsEqual(v.defs,p.map(x=>norm(x[1]))));
+    if(exact.length!==1)return null;
+    return v.defs.map(def=>norm(exact[0].find(x=>norm(x[1])===def)[0]));
+  }
+  function result(block){
+    const match=block.querySelector('.quiz-match');if(!match?.classList.contains('quiz-match--completed'))return null;
+    const root=block.closest('[aria-label^="Knowledge check"]')||block.parentElement;
+    const text=Array.from(root.querySelectorAll('.quiz-card__feedback,.quiz-feedback,.quiz-card__feedback-title,.quiz-card__feedback-heading,[role="status"],[role="alert"]')).filter(shown).map(e=>norm(e.innerText)).join(' ');
+    return /\bincorrect\b/.test(text)?'incorrect':/\bcorrect\b/.test(text)?'correct':'completed_unverified';
+  }
+  const enabled=e=>shown(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&!/--disabled\b/.test(e.getAttribute('class')||'');
+  function buttonIn(block,label){
+    const root=block.closest('[aria-label^="Knowledge check"]')||block.parentElement;
+    const b=Array.from(root.querySelectorAll('button')).filter(e=>enabled(e)&&norm(e.innerText||e.getAttribute('aria-label'))===label);
+    return b.length===1?b[0]:null;
+  }
+  function click(e,d){
+    if(!enabled(e))return false;
+    e.scrollIntoView({block:'center',behavior:'instant'});
+    const r=e.getBoundingClientRect(),hit=d.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+    if(!hit||!e.contains(hit))return false;e.click();return true;
+  }
+  let running=false,epoch=0;
+  const panel=document.createElement('div');panel.id='rdc-english-match-assist';panel.style.cssText='position:fixed;left:8px;top:80px;z-index:2147483647;background:#142236;color:white;padding:8px;border-radius:6px;max-width:320px;font:12px/1.4 Arial;display:none';
+  const msg=document.createElement('div');msg.style.whiteSpace='pre-wrap';
+  function btn(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.style.cssText='padding:5px;margin:2px;cursor:pointer';b.onclick=fn;return b;}
+  const go=btn('Сопоставить открытое',()=>start()),stop=btn('Стоп',()=>{epoch++;running=false;go.disabled=false;msg.textContent='Остановлено.';});
+  panel.append(go,stop,msg);document.body.append(panel);
+  function drag(d,from,to){
+    const w=d.defaultView;
+    // Scroll both rows into view using midpoint, then verify both actual hit coordinates.
+    const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),mid=(a.top+a.height/2+b.top+b.height/2)/2;
+    const scrollable=(()=>{for(let n=from.parentElement;n;n=n.parentElement){const c=w.getComputedStyle(n);if(/auto|scroll/.test(c.overflowY)&&n.scrollHeight>n.clientHeight+5)return n;}return d.scrollingElement;})();
+    if(scrollable)scrollable.scrollTop+=mid-w.innerHeight/2;
+    const A=from.getBoundingClientRect(),B=to.getBoundingClientRect(),x=A.x+A.width/2,y=A.y+A.height/2,X=B.x+B.width/2,Y=B.y+B.height/2;
+    if([x,y,X,Y].some(v=>!Number.isFinite(v))||Math.min(x,y,X,Y)<0||x>=w.innerWidth||X>=w.innerWidth||y>=w.innerHeight||Y>=w.innerHeight)return false;
+    const hit=d.elementFromPoint(x,y),dest=d.elementFromPoint(X,Y);
+    if(!hit||!from.contains(hit)||!dest||!to.contains(dest))return false;
+    function fire(target,type,cx,cy,buttons){target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,view:w,clientX:cx,clientY:cy,button:0,buttons}));}
+    fire(hit,'mousedown',x,y,1);
+    for(let i=1;i<=16;i++){const cx=x+(X-x)*i/16,cy=y+(Y-y)*i/16;fire(d.elementFromPoint(cx,cy)||d,'mousemove',cx,cy,1);}
+    fire(d.elementFromPoint(X,Y)||d,'mouseup',X,Y,0);return true;
+  }
+  async function waitFor(fn,token,ms=4500){
+    const end=Date.now()+ms;while(token===epoch&&running&&Date.now()<end){const v=fn();if(v)return v;await sleep(150);}return null;
+  }
+  async function start(){
+    if(running)return;
+    const candidates=docs().filter(allowed);
+    if(candidates.length!==1){msg.textContent='Не найден единственный учебный фрейм английского.';return;}
+    const d=candidates[0],block=rootOf(d);
+    if(!block){msg.textContent='Открой упражнение с двумя колонками.';return;}
+    // Do not race the old batch worker.
+    try{const gate=JSON.parse(localStorage.getItem('rdc-english-batch-gate-v1')||'null');if(gate?.until>Date.now()){msg.textContent='Сначала останови пакетный сбор на странице курса.';return;}}catch{}
+    let v=current(block);
+    if(!v){msg.textContent='Не распознаны все видимые слова и определения.';return;}
+    let desired=semantic(v,d);
+    let hint=RDCMatchReview.read(block);
+    if(!desired&&hint&&setsEqual(hint.words.map(norm),v.words))desired=hint.desired.map(norm);
+    if(!desired){msg.textContent='Для этого упражнения нет проверенного сопоставления. Выполни первую попытку вручную; после штатной проверки можно снова нажать кнопку.';return;}
+    running=true;go.disabled=true;const token=++epoch;
+    try{
+      if(result(block)==='correct'){msg.textContent='Упражнение уже подтверждено.';return;}
+      if(result(block)){
+        const again=buttonIn(block,'take again');
+        if(!again||!click(again,d))throw Error('Не найдена доступная кнопка TAKE AGAIN.');
+        v=await waitFor(()=>{const q=current(block);return q&&!result(block)&&q;},token);
+        if(!v)throw Error('Повтор не подтверждён.');
+        if(hint&&setsEqual(hint.definitions.map(norm),v.defs)){
+          const defMap=new Map(hint.definitions.map((x,i)=>[norm(x),norm(hint.desired[i])]));
+          desired=v.defs.map(x=>defMap.get(x));
+        }else desired=semantic(v,d);
+        if(!desired||desired.some(x=>!x))throw Error('После повтора определения изменились; нужна ручная проверка.');
+      }
+      const originalDefs=v.defs.slice();
+      for(let step=0;step<2*v.words.length+2;step++){
+        if(token!==epoch||!running)return;
+        v=current(block);
+        if(!v||v.defs.join('|')!==originalDefs.join('|')||!setsEqual(v.words,desired))throw Error('Структура упражнения изменилась.');
+        const i=desired.findIndex((word,j)=>v.words[j]!==word||!v.matched[j]);
+        if(i<0){
+          const submit=buttonIn(block,'submit');
+          if(!submit)throw Error('Все пары состыкованы, но SUBMIT недоступна.');
+          // The user's explicit button action authorizes submission of this one verified practice exercise.
+          if(!click(submit,d))throw Error('SUBMIT перекрыта.');
+          const outcome=await waitFor(()=>result(block),token,6000);
+          if(outcome==='correct'){msg.textContent='Correct — сайт подтвердил упражнение.';return;}
+          if(!outcome)throw Error('Сайт не подтвердил отправку.');
+          msg.textContent='Получена обратная связь: '+outcome+'. Повтори кнопку после просмотра результата.';return;
+        }
+        const idx=v.words.indexOf(desired[i]),src=v.left[idx]?.querySelector('.quiz-match__item-wrapper'),dst=v.right[i];
+        if(!src||!dst)throw Error('Нет элемента перетаскивания.');
+        const before=v.words.join('|')+';'+v.matched.join('|');
+        msg.textContent='Сопоставление '+(i+1)+'/'+desired.length+' · '+v.words[idx];
+        if(!drag(d,src,dst))throw Error('Карточка или цель вне экрана либо перекрыта.');
+        const changed=await waitFor(()=>{const q=current(block);return q&&(q.words.join('|')+';'+q.matched.join('|')!==before)&&q;},token,1800);
+        if(!changed)throw Error('Перетаскивание не подтверждено. Нужен ручной перенос.');
+        await sleep(220);
+      }
+      throw Error('Достигнут предел перемещений; отправка не выполнена.');
+    }catch(e){if(token===epoch)msg.textContent=String(e.message||e);}
+    finally{if(token===epoch){running=false;go.disabled=false;}}
+  }
+  setInterval(()=>{const ds=docs().filter(allowed);panel.style.display=ds.length===1?'block':'none';},1000);
+})();
