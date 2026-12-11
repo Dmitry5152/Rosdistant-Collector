@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.61
+// @version      1.5.62
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -142,7 +142,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.61', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.62', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1586,7 +1586,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.61';
+  const ORIGIN = location.origin, VERSION = '1.5.62';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -2054,7 +2054,7 @@ const RDCReviewAudit=(()=>{
         if(p.dataset.englishCompact)return;
         p.dataset.englishCompact='1';
         p.style.width='285px';p.style.maxHeight='48vh';p.style.overflow='auto';p.style.padding='9px';
-        const title=p.querySelector('b');if(title)title.textContent='Английский · SCORM v1.5.61';
+        const title=p.querySelector('b');if(title)title.textContent='Английский · SCORM v1.5.62';
         const key='rdc-english-actions-v1';
 
     const actionDB='rdc-english-actions-db-v1',actionPref='rdc-english-recording-v1',actionEpoch='rdc-english-actions-epoch-v1';
@@ -2133,9 +2133,9 @@ const RDCReviewAudit=(()=>{
           try{
             const all=await readActions();
             const merged=new Map(all.map(x=>[x.eventId,x]));for(const x of events)if(x.generation===actionGeneration())merged.set(x.eventId,x);
-            const out={schema:'rdc-english-actions-all-v1',version:'1.5.61',exportedAt:iso(),events:[...merged.values()].sort((a,b)=>a.at.localeCompare(b.at)),frames:docs().map(d=>({...context(d),exercises:exerciseInventory(d)})),writeError:writeError||null,limitations:['Только доступные учебные страницы; без введённого текста, паролей, cookies и параметров сессии.']};
+            const out={schema:'rdc-english-actions-all-v1',version:'1.5.62',exportedAt:iso(),events:[...merged.values()].sort((a,b)=>a.at.localeCompare(b.at)),frames:docs().map(d=>({...context(d),exercises:exerciseInventory(d)})),writeError:writeError||null,limitations:['Только доступные учебные страницы; без введённого текста, паролей, cookies и параметров сессии.']};
             saveActionsFile(out);
-          }catch(e){msg('Ошибка чтения общего журнала: '+scrub(e.message||e));saveActionsFile({schema:key,version:'1.5.61',events,partial:true});}
+          }catch(e){msg('Ошибка чтения общего журнала: '+scrub(e.message||e));saveActionsFile({schema:key,version:'1.5.62',events,partial:true});}
         }
         function button(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=fn;b.style.cssText='padding:7px 4px;cursor:pointer;border:0;border-radius:5px;font:600 12px Arial;white-space:normal;margin:0';return b;}
         const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0';
@@ -3791,7 +3791,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.61',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.62',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -5520,7 +5520,7 @@ const RDCReviewAudit=(()=>{
   if(location.pathname.startsWith('/mod/questionnaire/')){worker();return;}
 
   const panel=document.createElement('div');panel.id='rdc-survey-audit';panel.style.cssText='position:fixed;left:16px;bottom:16px;width:345px;max-width:90vw;max-height:65vh;overflow:auto;background:#142236;color:white;border:1px solid #53677e;border-radius:10px;padding:12px;z-index:2147483647;font:13px/1.4 Arial,sans-serif';
-  const heading=document.createElement('strong');heading.textContent='Анкеты всех дисциплин · v1.5.61';const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:8px 0';const results=document.createElement('div');const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
+  const heading=document.createElement('strong');heading.textContent='Анкеты всех дисциплин · v1.5.62';const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:8px 0';const results=document.createElement('div');const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
   function btn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.onclick=fn;controls.append(b);return b;}
   const run=btn('Собрать все анкеты',scan),stop=btn('Стоп',()=>controller?.abort()),save=btn('Скачать JSON',download);stop.disabled=true;save.disabled=true;
   panel.append(heading,status,controls,results);document.body.append(panel);
@@ -5535,7 +5535,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller||fillAbort)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.61',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.62',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
@@ -5566,14 +5566,14 @@ const RDCReviewAudit=(()=>{
     trace('prepare_clicked');try{if(!last)throw Error('Сначала собери анкеты или импортируй JSON');if(reviewSource!==last||!reviewBody.childElementCount)buildReview();revealReview();}catch(e){say(String(e.message||e));trace('prepare_error',{error:clean(e.message||e)});downloadQueueLog();}
   });
   const logKey='rdc-survey-queue-log-v1',resultLog=parse(localStorage,logKey)?.events||[];let fillAbort=null,fillWindow=null;
-  const persistLog=()=>{try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.61',events:resultLog}));}catch{}};
+  const persistLog=()=>{try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.62',events:resultLog}));}catch{}};
   const resultButton=btn('Лог заполнения',downloadQueueLog);
   function downloadQueueLog(){
-    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.61',exportedAt:now(),page:location.pathname,scanVersion:last?.version||null,pending:last?.pending?.length||0,status:status.textContent,events:resultLog},null,2)],{type:'application/json'}));a.href=u;a.download='RDC_Survey_Queue_'+now().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.62',exportedAt:now(),page:location.pathname,scanVersion:last?.version||null,pending:last?.pending?.length||0,status:status.textContent,events:resultLog},null,2)],{type:'application/json'}));a.href=u;a.download='RDC_Survey_Queue_'+now().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
   }
   resultButton.disabled=false;
   function trace(state,extra={}){resultLog.push({at:now(),state,...extra});if(resultLog.length>1000)resultLog.splice(0,resultLog.length-1000);persistLog();}
-  trace('panel_ready',{version:'1.5.61'});
+  trace('panel_ready',{version:'1.5.62'});
   const cache=()=>{try{localStorage.setItem(surveyCache,JSON.stringify(last));}catch{}};
   imp.onchange=async()=>{try{
     if(controller||fillAbort)throw Error('Сначала останови текущую очередь');
@@ -5828,7 +5828,7 @@ const RDCReviewAudit=(()=>{
   }
   if(course){
     const p=document.createElement('div');p.id='rdc-english-batch';p.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483647;width:300px;max-width:90vw;background:#142236;color:white;border:1px solid #53677e;border-radius:8px;padding:9px;font:13px/1.35 Arial;';
-    const title=document.createElement('b');title.textContent='Английский · пакетный сбор v1.5.61';
+    const title=document.createElement('b');title.textContent='Английский · пакетный сбор v1.5.62';
     const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:7px 0';
     const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:5px';
     const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('div');summary.textContent='Модули и результаты';details.append(summary,list);
@@ -5836,7 +5836,7 @@ const RDCReviewAudit=(()=>{
     const say=t=>status.textContent=t;
     function button(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=fn;b.style.cssText='padding:8px 4px;border:0;border-radius:5px;cursor:pointer;font:600 12px Arial';return b;}
     const start=button('▶ Собрать все',()=>launch(false)),resume=button('Продолжить сбор',()=>launch(true)),stop=button('■ Стоп / сброс',stopAll),save=button('Скачать ZIP',download);
-    const actionsBtn=button('Скачать все действия',async()=>{try{saveActionsFile({schema:'rdc-english-actions-all-v1',version:'1.5.61',events:await readActions()});}catch(e){say('Ошибка журнала: '+clean(e.message||e));}});actionsBtn.style.gridColumn='1 / -1';grid.append(start,stop,save,resume,actionsBtn);p.append(title,status,grid,details);document.body.append(p);
+    const actionsBtn=button('Скачать все действия',async()=>{try{saveActionsFile({schema:'rdc-english-actions-all-v1',version:'1.5.62',events:await readActions()});}catch(e){say('Ошибка журнала: '+clean(e.message||e));}});actionsBtn.style.gridColumn='1 / -1';grid.append(start,stop,save,resume,actionsBtn);p.append(title,status,grid,details);document.body.append(p);
     function persist(){write(manifestKey,run);}
     function getResult(id){return run?read(resultKey({runId:run.runId,id})):null;}
     function render(){
@@ -5852,14 +5852,14 @@ const RDCReviewAudit=(()=>{
     async function download(){
       if(!run)return;
       const modules=run.items.map(x=>({...x,result:getResult(x.id)}));
-      const report=({schema:'rdc-english-all-scorm-v1',version:'1.5.61',courseId:'13544',exportedAt:iso(),runId:run.runId,state:run.state,modules,summary:{modules:modules.length,captured:modules.filter(x=>x.result?.questions?.length).length,questions:modules.reduce((n,x)=>n+(x.result?.questions||[]).filter(q=>q.state!=='answered').length,0)},limitations:['Только открытые штатно доступные материалы; вопросы за обязательными блокировками требуют повторного сбора.','Статус сбора не является оценкой или подтверждением выполнения.']});
+      const report=({schema:'rdc-english-all-scorm-v1',version:'1.5.62',courseId:'13544',exportedAt:iso(),runId:run.runId,state:run.state,modules,summary:{modules:modules.length,captured:modules.filter(x=>x.result?.questions?.length).length,questions:modules.reduce((n,x)=>n+(x.result?.questions||[]).filter(q=>q.state!=='answered').length,0)},limitations:['Только открытые штатно доступные материалы; вопросы за обязательными блокировками требуют повторного сбора.','Статус сбора не является оценкой или подтверждением выполнения.']});
       try{
         const rows=await archiveRows(report.runId),entries=[];
         const add=(path,text)=>entries.push({path,bytes:encoder.encode(text)});
         report.archive={snapshots:rows.length,truncated:rows.filter(x=>x.truncated).length,mode:'rendered-dom',scripts:'inventory-only',media:'references-only'};
         try{
           const actions=await readActions();report.archive.actions=actions.length;
-          add('actions/all_actions.json',JSON.stringify({schema:'rdc-english-actions-all-v1',version:'1.5.61',events:actions},null,2));
+          add('actions/all_actions.json',JSON.stringify({schema:'rdc-english-actions-all-v1',version:'1.5.62',events:actions},null,2));
         }catch(e){report.archive.actionsError=clean(e.message||e);}
         add('manifest.json',JSON.stringify(report,null,2));
         for(const m of modules){const base='modules/'+m.id+'/';add(base+'questions.json',JSON.stringify(m.result?.questions||[],null,2));add(base+'material.json',JSON.stringify(m.result?.pages||[],null,2));add(base+'events.json',JSON.stringify(m.result?.events||[],null,2));}
@@ -6435,3 +6435,258 @@ const RDCReviewAudit=(()=>{
   const observer=new MutationObserver(discover);observer.observe(document.body,{childList:true});
   window.addEventListener('resize',()=>{for(const [id,item] of panels){if(item.el.isConnected)sync(item.el,id);}const r=dock.getBoundingClientRect();place(dock,'dock',r.left,r.top);});
 })();
+
+
+/* English SCORM deep diagnostic recorder. Opt-in, passive, visible DOM only. */
+(() => {
+  'use strict';
+  if(window.top!==window.self||location.origin!=='https://edu.rosdistant.ru'||!document.body)return;
+  const VERSION='1.5.62', KEY='rdc-english-deep-run-v1', DB='rdc-english-deep-db-v1', STORE='records';
+  const targets={
+    '228606':{name:'Mock Interview',a:'1658',sco:'3520'},
+    '228607':{name:'Negotiate Your Salary',a:'1659',sco:'3522'},
+    '228610':{name:'Instant Messaging At Work',a:'1660',sco:'3524'},
+    '228611':{name:'Email Communication At Work'},
+    '228612':{name:'Grammar Point',a:'1662',sco:'3528'}
+  };
+  const page=new URL(location.href), isCourse=page.pathname==='/course/view.php'&&page.searchParams.get('id')==='13544';
+  const isView=page.pathname==='/mod/scorm/view.php', isPlayer=page.pathname==='/mod/scorm/player.php';
+  if(!isCourse&&!isView&&!isPlayer)return;
+  if(isView&&!targets[page.searchParams.get('id')])return;
+  const iso=()=>new Date().toISOString();
+  const scrub=(s,n=4000)=>String(s??'').replace(/[\w.+-]+@[\w.-]+\.[\p{L}]{2,}/gu,'[email]').replace(/(?:\+7|8)[\s()-]*\d{3}[\s()-]*\d{3}[\s()-]*\d{2}[\s()-]*\d{2}(?!\d)/g,'[phone]').replace(/\b(?:sesskey|csrf(?:token)?|token|password|authorization|apikey|sessionid|access_token|refresh_token)\s*[:=]\s*["']?[^\s"'&,;<>]+/gi,'[redacted]').replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi,'[redacted]').replace(/\b[A-Za-z0-9_-]{48,}\b/g,'[redacted]').slice(0,n);
+  const clean=(s,n=4000)=>scrub(s,n*2).replace(/\s+/g,' ').trim().slice(0,n);
+  const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null');}catch{return null;}};
+  const active=()=>{const r=read();return r?.active&&r.until>Date.now()?r:null;};
+  const route=(raw,base=location.href)=>{
+    try{
+      const u=new URL(raw,base);
+      if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;
+      if(u.origin!==location.origin)return {origin:u.origin,external:true};
+      if(/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(u.pathname)&&!/(?:token|sesskey|password)/i.test(u.pathname))return {path:scrub(u.pathname,500)};
+      if(/^\/(?:mod\/scorm\/(?:view|player)|course\/view)\.php$/.test(u.pathname)){
+        const q={};for(const k of ['id','a','scoid','cmid']){const v=u.searchParams.get(k);if(/^\d{1,12}$/.test(v||''))q[k]=v;}
+        return {path:u.pathname,query:q};
+      }
+      return {path:'[other same-origin route omitted]'};
+    }catch{return null;}
+  };
+  const skip='[id^="rdc-"],.rdc-ui-toolbar,script,style,template,noscript,input[type="password"],input[type="hidden"],[contenteditable]:not([contenteditable="false"]),.usermenu,.logininfo,[data-region="message-drawer"],[data-region="popover-region"],[autocomplete="current-password"],[autocomplete="new-password"]';
+  const isSkip=e=>!e||e.nodeType!==1||!!e.closest(skip);
+  function visible(e){
+    if(isSkip(e)||!e.isConnected)return false;
+    try{
+      for(let n=e;n;n=n.parentElement||n.getRootNode()?.host){
+        if(isSkip(n)||n.hidden||n.getAttribute('aria-hidden')==='true')return false;
+        const c=n.ownerDocument.defaultView.getComputedStyle(n);
+        if(c.display==='none'||c.visibility==='hidden'||c.visibility==='collapse'||c.opacity==='0')return false;
+      }
+      return !!e.getClientRects().length;
+    }catch{return false;}
+  }
+  const round=x=>Number.isFinite(x)?Math.round(x*10)/10:null;
+  function rect(e){const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(round);}
+  function label(e){
+    if(!e)return '';
+    const field=e.matches('input:not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select');
+    return clean(e.getAttribute('aria-label')||e.getAttribute('title')||e.labels?.[0]?.innerText||e.getAttribute('placeholder')||(field?'':e.innerText||e.textContent||''),800);
+  }
+  function descriptor(e){
+    const attrs={};
+    for(const k of ['id','class','name','type','role','aria-label','aria-checked','aria-selected','aria-expanded','aria-pressed','aria-disabled','aria-current','aria-live','aria-controls','aria-labelledby','aria-describedby','aria-valuemin','aria-valuemax','aria-valuenow','aria-posinset','aria-setsize','tabindex','draggable','title','alt','data-action','data-region','data-for','data-type','data-toggle','data-target','data-testid','for','colspan','rowspan','viewBox','width','height']){
+      if(e.hasAttribute(k)){const v=e.getAttribute(k);if(!/(?:sesskey|csrf|password|authorization|cookie|secret|apikey|access_token)/i.test(v))attrs[k]=scrub(v,500);}
+    }
+    for(const k of ['href','src','action','formaction','poster'])if(e.hasAttribute(k)){const v=route(e.getAttribute(k),e.ownerDocument.location.href);if(v)attrs[k]=v;}
+    if(e.currentSrc){const v=route(e.currentSrc,e.ownerDocument.location.href);if(v)attrs.currentSrc=v;}
+    const out={tag:e.localName,attrs,rect:rect(e)};
+    const win=e.ownerDocument.defaultView,cs=win.getComputedStyle(e);
+    out.style={display:cs.display,visibility:cs.visibility,position:cs.position,overflowX:cs.overflowX,overflowY:cs.overflowY,pointerEvents:cs.pointerEvents,opacity:cs.opacity,cursor:cs.cursor,zIndex:cs.zIndex,transform:scrub(cs.transform,150),color:cs.color,backgroundColor:cs.backgroundColor,borderColor:cs.borderColor};
+    if(e.scrollHeight>e.clientHeight+3||e.scrollWidth>e.clientWidth+3)out.scroll={top:round(e.scrollTop),left:round(e.scrollLeft),height:e.scrollHeight,width:e.scrollWidth,clientHeight:e.clientHeight,clientWidth:e.clientWidth};
+    if(e.matches('button,input,textarea,select,a[href],[role],[draggable],[tabindex]')){
+      out.label=label(e);out.disabled=!!e.disabled||e.getAttribute('aria-disabled')==='true';
+      if(e.matches('input[type="radio"],input[type="checkbox"]'))out.checked=e.checked;
+      if(e.matches('select'))out.options=Array.from(e.options).map(o=>({text:clean(o.textContent,800),selected:o.selected,disabled:o.disabled}));
+      if(e.matches('input[type="button"],input[type="submit"],input[type="reset"]'))out.label=clean(e.value,300);
+      const [x,y,w,h]=out.rect,cx=x+w/2,cy=y+h/2;
+      if(w>0&&h>0&&cx>=0&&cy>=0&&cx<win.innerWidth&&cy<win.innerHeight){const hit=e.ownerDocument.elementFromPoint(cx,cy);out.hit=hit?{self:hit===e||e.contains(hit),tag:hit.localName,className:clean(hit.getAttribute('class'),200)}:null;}
+      if(e.form)out.form={action:route(e.form.getAttribute('action')||e.ownerDocument.location.href,e.ownerDocument.location.href),method:e.form.method};
+    }
+    if(e.matches('img'))out.image={loaded:e.complete,width:e.naturalWidth,height:e.naturalHeight};
+    if(e.matches('audio,video'))out.media={duration:round(e.duration),currentTime:round(e.currentTime),paused:e.paused,ended:e.ended,readyState:e.readyState,error:e.error?.code||null};
+    if(e.namespaceURI==='http://www.w3.org/2000/svg'){
+      out.shape={};for(const k of ['d','points','x','y','x1','x2','y1','y2','cx','cy','r','rx','ry','fill','stroke','stroke-width','transform'])if(e.hasAttribute(k))out.shape[k]=scrub(e.getAttribute(k),3000);
+    }
+    return out;
+  }
+  function frames(){
+    const docs=[],tree=[],seen=new Set();
+    function walk(d,chain,depth){
+      if(!d?.body||seen.has(d)||depth>12||tree.length>=80)return;
+      seen.add(d);docs.push({d,chain});tree.push({chain,page:route(d.location.href),readyState:d.readyState,title:clean(d.title,300)});
+      for(const [i,f] of Array.from(d.querySelectorAll('iframe,frame')).entries()){
+        const next=[...chain,i];
+        try{const c=f.contentDocument;if(c?.body&&c.location.origin===location.origin)walk(c,next,depth+1);
+          else tree.push({chain:next,page:route(f.getAttribute('src'),d.location.href),status:'unavailable_or_cross_origin',rect:rect(f)});
+        }catch{tree.push({chain:next,status:'inaccessible',rect:rect(f)});}
+      }
+    }
+    walk(document,[],0);return {docs,tree};
+  }
+  function moduleId(docList){
+    if(isView)return page.searchParams.get('id');
+    if(!isPlayer)return null;
+    const matches=Object.entries(targets).filter(([id,x])=>x.a&&page.searchParams.get('a')===x.a&&page.searchParams.get('scoid')===x.sco);
+    if(matches.length===1)return matches[0][0];
+    try{const p=new URL(window.opener.location.href);if(p.origin===location.origin&&p.pathname==='/mod/scorm/view.php'&&targets[p.searchParams.get('id')])return p.searchParams.get('id');}catch{}
+    // No guessed player IDs: confirm the otherwise unverified email module by rendered package title.
+    const email=docList.some(({d})=>/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(d.location.pathname)&&/\bemail communication at work\b/i.test(d.title));
+    return email?'228611':null;
+  }
+  let dbPromise;
+  function db(){
+    if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+      const q=indexedDB.open(DB,1);q.onupgradeneeded=()=>{const s=q.result.createObjectStore(STORE,{keyPath:'key'});s.createIndex('runId','runId');};
+      q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error('IndexedDB blocked'));
+    });
+    return dbPromise;
+  }
+  async function put(row){
+    const x=await db();await new Promise((ok,no)=>{const t=x.transaction(STORE,'readwrite');t.objectStore(STORE).put(row);t.oncomplete=ok;t.onerror=()=>no(t.error);t.onabort=()=>no(t.error);});
+  }
+  async function rows(runId){
+    const x=await db();return new Promise((ok,no)=>{const q=x.transaction(STORE,'readonly').objectStore(STORE).index('runId').getAll(IDBKeyRange.only(runId));q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});
+  }
+  function saveFile(data){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');
+    a.href=url;a.download='RDC_English_Deep_Diagnostic_'+iso().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+  const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(16);};
+  const contextId=crypto.randomUUID();
+  let seq=0,bytes=0,writes=0,localRun=null,lastError='',pending=0,skipped=0,last=new WeakMap(),attached=new WeakSet(),observers=[],dirty=true,lastScan=0,lastForce=0,limitNoted=false;
+  const maxBytes=48*1024*1024,maxRecords=4500;
+  function reset(run){
+    if(localRun===run.runId)return;
+    for(const o of observers)o.disconnect();observers=[];attached=new WeakSet();last=new WeakMap();
+    localRun=run.runId;seq=bytes=writes=skipped=0;limitNoted=false;dirty=true;lastError='';
+  }
+  function record(run,id,kind,data){
+    if(!run||!id)return;
+    reset(run);
+    const row={key:run.runId+':'+contextId+':'+(++seq),runId:run.runId,moduleId:id,contextId,kind,at:iso(),data};
+    const size=JSON.stringify(row).length*2;
+    if((bytes+size>maxBytes||writes>=maxRecords||pending>=24)&&kind!=='limit'){
+      skipped++;
+      if(!limitNoted){limitNoted=true;record(run,id,'limit',{reason:'per-window bytes/records/pending bound',maxBytes,maxRecords});}
+      return;
+    }
+    bytes+=size;writes++;pending++;
+    put(row).catch(e=>{lastError=clean(e.message||e);}).finally(()=>pending--);
+  }
+  function snapshot(d){
+    const root=d.querySelector('#region-main,main.lesson-main,main,[role="main"],#page-content')||d.body;
+    const roots=[root,...Array.from(d.querySelectorAll('[role="dialog"],[role="alertdialog"],.modal.show,.moodle-dialogue')).filter(e=>!root.contains(e)&&visible(e))];
+    const nodes=[],controls=[],media=[],feedback=[],limit={nodes:false,text:false,depth:false};
+    let textSize=0;
+    function walk(e,parent,depth){
+      if(depth>100){limit.depth=true;return;}
+      if(nodes.length>=18000){limit.nodes=true;return;}
+      if(e.nodeType!==1||isSkip(e)||!visible(e))return;
+      const item=descriptor(e),i=nodes.length;
+      item.parent=parent;
+      // Direct visible text only; never read editable values or hidden application state.
+      let tx='';for(const n of e.childNodes)if(n.nodeType===3)tx+=n.nodeValue+' ';
+      tx=clean(tx,16000);
+      if(textSize+tx.length>400000){limit.text=true;tx='';}else textSize+=tx.length;
+      if(tx)item.text=tx;
+      nodes.push(item);
+      if(e.matches('button,input,select,textarea,a[href],[role="button"],[role="radio"],[role="checkbox"],[role="option"],[role="tab"],[draggable],.quiz-match__item,.quiz-match__item-wrapper,.quiz-multiple-choice-option,[tabindex]'))controls.push(i);
+      if(e.matches('img,audio,video,canvas,svg,iframe,frame,source'))media.push(i);
+      if(e.matches('[role="status"],[role="alert"],[class*="feedback"],[class*="result"],[class*="correct"],[class*="incorrect"]'))feedback.push(i);
+      for(const c of e.children)walk(c,i,depth+1);
+      if(e.shadowRoot)for(const c of e.shadowRoot.children)walk(c,i,depth+1);
+    }
+    roots.forEach(e=>walk(e,null,0));
+    const exercises=Array.from(d.querySelectorAll('.quiz-card__main,[aria-label^="Knowledge check"],.quiz-match,.quiz-card')).filter(visible).map(e=>{
+      let matching=null;try{matching=RDCMatchReview.read(e);}catch{}
+      return {text:clean(e.innerText,18000),className:clean(e.getAttribute('class'),300),matching,rect:rect(e)};
+    });
+    return {title:clean(d.title,300),page:route(d.location.href),readyState:d.readyState,viewport:{width:d.defaultView.innerWidth,height:d.defaultView.innerHeight,scrollX:round(d.defaultView.scrollX),scrollY:round(d.defaultView.scrollY)},nodes,controls,media,feedback,exercises,limits:limit};
+  }
+  let scanning=false;
+  function scan(reason='periodic',force=false){
+    const run=active();if(!run||scanning||isCourse)return;
+    const f=frames(),id=moduleId(f.docs);if(!id)return;
+    reset(run);scanning=true;
+    try{
+      const treeSig=hash(JSON.stringify(f.tree));if(last.get(document)?.tree!==treeSig){record(run,id,'frame_tree',f.tree);const old=last.get(document)||{};last.set(document,{...old,tree:treeSig});}
+      for(const {d,chain} of f.docs){
+        attach(d);
+        try{
+          const data=snapshot(d);
+          // Ignore moving media playhead/scroll geometry in deduplication; keep changes to visible DOM, statuses, order, choices and controls.
+          const sig=hash(JSON.stringify([data.page,data.title,data.nodes.map(n=>[n.tag,n.parent,n.attrs,n.text,n.checked,n.disabled,n.options,n.style.pointerEvents,n.style.opacity]),data.exercises.map(x=>[x.text,x.matching]),data.limits]));
+          const prev=last.get(d)||{};
+          if(force||prev.sig!==sig){record(run,id,'snapshot',{reason,chain,...data});last.set(d,{...prev,sig});}
+        }catch(e){record(run,id,'snapshot_error',{chain,error:clean(e.message||e)});}
+      }
+      dirty=false;lastScan=Date.now();
+    }finally{scanning=false;}
+  }
+  function attach(d){
+    if(attached.has(d))return;attached.add(d);
+    const o=new MutationObserver(()=>{dirty=true;});o.observe(d.body,{subtree:true,childList:true,attributes:true,characterData:true});observers.push(o);
+    const events=['click','pointerdown','pointerup','dragstart','dragend','drop','change','input','submit','play','pause','ended'];
+    for(const type of events)d.addEventListener(type,e=>{
+      const run=active();if(!run||localRun!==run.runId)return;
+      const target=e.target?.nodeType===1?e.target:null;if(isSkip(target)||!visible(target))return;
+      const f=frames(),id=moduleId(f.docs);if(!id)return;
+      const chain=f.docs.find(x=>x.d===d)?.chain||[];
+      const x={type,chain,tag:target.localName,label:label(target),attrs:descriptor(target).attrs,rect:rect(target),trusted:e.isTrusted};
+      if(Number.isFinite(e.clientX))x.point=[round(e.clientX),round(e.clientY)];
+      if(target.matches('input[type="checkbox"],input[type="radio"]'))x.checked=target.checked;
+      record(run,id,'interaction',x);dirty=true;
+      if(type==='pointerdown'||type==='click'||type==='drop'||type==='submit'){
+        if(Date.now()-lastForce>250){lastForce=Date.now();scan('before_or_at_'+type,true);}
+        setTimeout(()=>scan('after_'+type),180);setTimeout(()=>scan('settled_'+type),800);
+      }
+    },true);
+    d.defaultView.addEventListener('error',e=>{const run=active();if(!run||localRun!==run.runId)return;const id=moduleId(frames().docs);if(id)record(run,id,'runtime_error',{message:clean(e.message||'resource error',500),source:route(e.filename||e.target?.src,d.location.href)});},true);
+    d.defaultView.addEventListener('unhandledrejection',e=>{const run=active();if(!run||localRun!==run.runId)return;const id=moduleId(frames().docs);if(id)record(run,id,'runtime_error',{message:clean(e.reason?.message||String(e.reason),500)});});
+  }
+  async function exportRun(){
+    const run=read();if(!run)throw Error('Нет записи');
+    // Let pending transactions in this tab settle; other tabs may still be recording.
+    for(let i=0;i<20&&pending;i++)await new Promise(r=>setTimeout(r,100));
+    const rr=(await rows(run.runId)).sort((a,b)=>a.at.localeCompare(b.at)||a.key.localeCompare(b.key));
+    const modules=Object.entries(targets).map(([id,x])=>({id,title:x.name,records:rr.filter(r=>r.moduleId===id).length,snapshots:rr.filter(r=>r.moduleId===id&&r.kind==='snapshot').length,errors:rr.filter(r=>r.moduleId===id&&/error|limit/.test(r.kind)).length}));
+    saveFile({schema:'rdc-english-deep-diagnostic-v1',version:VERSION,run,exportedAt:iso(),modules,records:rr,limitations:['Only currently rendered accessible DOM and visible feedback; no hidden keys, raw JS, cookies, passwords, typed text or storage contents.','Cross-origin/closed-shadow/canvas contents, media bytes and unreached exercises may be unavailable.','No automatic answers, submission, grade writes or barrier bypass.','Limits are explicit; open tabs can still have pending writes.','Visible text may include personal data: inspect before sharing.']});
+  }
+  function button(t,fn){const b=document.createElement('button');b.type='button';b.textContent=t;b.style.cssText='padding:6px;margin:2px;border:0;border-radius:4px;cursor:pointer;font:600 12px Arial';b.onclick=fn;return b;}
+  if(isCourse){
+    const panel=document.createElement('div');panel.id='rdc-english-deep';panel.style.cssText='padding:7px;margin-top:8px;border-top:1px solid #718096;color:white;background:#142236;font:12px/1.35 Arial';
+    const title=document.createElement('b');title.textContent='Подробная диагностика · 5 SCORM';
+    const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;margin:5px 0';
+    const links=document.createElement('div');
+    for(const [id,x] of Object.entries(targets)){const a=document.createElement('a');a.href='/mod/scorm/view.php?id='+id;a.target='_blank';a.rel='noopener';a.textContent=x.name;a.style.cssText='display:block;color:#a8d4ff;margin:3px 0';links.append(a);}
+    const refresh=async()=>{const r=read();if(!r){status.textContent='Запись не запущена.';return;}try{const rr=await rows(r.runId);status.textContent=(active()?'● Запись включена':'Запись остановлена')+' · '+rr.length+' событий\n'+Object.entries(targets).map(([id,x])=>x.name+': '+rr.filter(q=>q.moduleId===id&&q.kind==='snapshot').length+' снимков').join('\n');}catch(e){status.textContent='Ошибка хранилища: '+clean(e.message||e);}};
+    const start=button('Начать / продолжить',()=>{try{const r=read();localStorage.setItem(KEY,JSON.stringify({runId:r?.runId||crypto.randomUUID(),startedAt:r?.startedAt||iso(),active:true,until:Date.now()+4*3600000}));refresh();}catch(e){status.textContent=clean(e.message||e);}});
+    const fresh=button('Новая запись',()=>{if(!confirm('Начать новую диагностику? Предыдущий файл лучше сначала скачать.'))return;localStorage.setItem(KEY,JSON.stringify({runId:crypto.randomUUID(),startedAt:iso(),active:true,until:Date.now()+4*3600000}));refresh();});
+    const stop=button('Остановить',()=>{const r=read();if(r)localStorage.setItem(KEY,JSON.stringify({...r,active:false,stoppedAt:iso()}));refresh();});
+    const save=button('Скачать ВСЮ диагностику',async()=>{try{await exportRun();}catch(e){status.textContent='Ошибка экспорта: '+clean(e.message||e);}});
+    panel.append(title,status,start,stop,save,fresh,links);const host=document.getElementById('rdc-english-batch');
+    if(host)host.append(panel);else{panel.style.cssText+=';position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:320px';document.body.append(panel);}
+    refresh();setInterval(()=>{if(!document.hidden)refresh();},4000);window.addEventListener('storage',e=>{if(e.key===KEY)refresh();});return;
+  }
+  const badge=document.createElement('div');badge.id='rdc-english-deep-status';badge.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483647;background:#142236;color:white;border:1px solid #718096;border-radius:5px;padding:4px;font:12px Arial;display:none';
+  const info=document.createElement('span'),now=button('Снимок',()=>scan('manual',true)),save=button('Скачать всё',()=>exportRun().catch(e=>info.textContent=clean(e.message||e)));
+  badge.append(info,now,save);document.body.append(badge);
+  setInterval(()=>{
+    const r=active();if(!r){badge.style.display='none';return;}
+    const id=moduleId(frames().docs);if(!id){badge.style.display='none';return;}
+    reset(r);badge.style.display='block';info.textContent='● Диагностика '+targets[id].name+' · '+writes+' записей'+(lastError?' · ОШИБКА '+lastError:skipped?' · лимит '+skipped:'');
+    if(dirty&&Date.now()-lastScan>=550||Date.now()-lastScan>=2500)scan();
+  },600);
+  window.addEventListener('pagehide',()=>{if(active())scan('pagehide');});
+  document.addEventListener('visibilitychange',()=>{if(active()&&!document.hidden)scan('visible');});
+})();
+
