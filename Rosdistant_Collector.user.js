@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.43
+// @version      1.5.44
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.43', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.44', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.43';
+  const ORIGIN = location.origin, VERSION = '1.5.44';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.43',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.44',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -4903,6 +4903,24 @@ const RDCReviewAudit=(()=>{
     if(out.length>50)throw Error('Слишком много анкет');return out;
   }
   function fullGrade(g){const m=String(g||'').trim().match(/^(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)$/);if(!m)return false;const a=Number(m[1].replace(',','.')),b=Number(m[2].replace(',','.'));return b>0&&a===b;}
+  // Match semantic question/field identity, not incidental DOM order.
+  const normLabel=x=>clean(String(x??'').replace(/&nbsp;|\u00a0/gi,' ')).trim();
+  function sameQuestionnaire(expected,actual){
+    validateForm(expected);validateForm(actual);
+    if(expected.questions.length!==actual.questions.length)return false;
+    return expected.questions.every(q=>{
+      const v=actual.questions.find(x=>x.id===q.id);
+      if(!v||normLabel(v.context)!==normLabel(q.context)||v.fields.length!==q.fields.length)return false;
+      return q.fields.every(f=>{
+        const w=v.fields.find(x=>x.name===f.name);
+        return !!w&&f.kind===w.kind&&!!f.required===!!w.required&&f.options.length===w.options.length&&f.options.every(o=>w.options.some(p=>normLabel(p.label)===normLabel(o.label)&&(recommend(f)||p.id===o.id)&&!p.disabled));
+      });
+    });
+  }
+  const routeEqual=(left,right)=>{try{
+    const x=new URL(left,origin),y=new URL(right,origin);
+    return x.origin===origin&&y.origin===origin&&x.pathname===y.pathname&&JSON.stringify([...x.searchParams].sort())===JSON.stringify([...y.searchParams].sort());
+  }catch{return false;}};
   function activeTicket(t){const g=parse(localStorage,surveyGate);return t&&g?.token===t.token&&g?.id===t.item?.id&&g?.until>Date.now()&&t.until>Date.now();}
   function reportWorker(t,state,error=''){
     if(!activeTicket(t))return;
@@ -4911,12 +4929,13 @@ const RDCReviewAudit=(()=>{
   function worker(){
     const t=parse(sessionStorage,surveyTicket);
     if(!activeTicket(t))return;
+    reportWorker(t,'worker_'+t.stage);
     try{
       const item=t.item;
       validateForm(item.form);
       if(t.stage==='submitted'){reportWorker(t,'submitted');return;}
       if(t.stage==='view'){
-        if(location.href!==item.url)throw Error('Адрес анкеты не совпал');
+        if(!routeEqual(location.href,item.url))throw Error('Адрес анкеты не совпал');
         document.__rdcBase=location.href;
         const links=entryLinks(document,'questionnaire',location.href);
         if(links.length!==1){
@@ -4925,13 +4944,16 @@ const RDCReviewAudit=(()=>{
         }
         t.entry=links[0].url;t.stage='form';sessionStorage.setItem(surveyTicket,JSON.stringify(t));
         if(!activeTicket(t))return;
-        location.assign(t.entry);return;
+        reportWorker(t,'opening_form');location.assign(t.entry);return;
       }
-      if(t.stage!=='form'||location.href!==t.entry)throw Error('Адрес формы не совпал');
+      if(t.stage!=='form'||!routeEqual(location.href,t.entry))throw Error('Адрес формы не совпал');
       document.__rdcBase=location.href;
       const fs=forms(document,'questionnaire');
-      if(fs.length!==1||shape(fs[0])!==shape(item.form))throw Error('Структура формы изменилась: повтори сбор');
-      const form=document.getElementById('phpesp_response');
+      if(fs.length!==1)throw Error('Найдено форм анкеты: '+fs.length+' вместо одной');
+      if(!sameQuestionnaire(item.form,fs[0]))throw Error('Изменились вопросы или варианты: требуется новый сбор');
+      reportWorker(t,'form_verified');
+      const nativeForms=Array.from(area(document).querySelectorAll('form')).filter(f=>{try{const u=new URL(f.action,location.href);return f.method.toLowerCase()==='post'&&u.origin===origin&&u.pathname==='/mod/questionnaire/complete.php'&&item.form.questions.every(q=>{const el=document.getElementById(q.id);return el&&f.contains(el);});}catch{return false;}});
+      const form=nativeForms.length===1?nativeForms[0]:null;
       if(!form||form.method.toLowerCase()!=='post'||new URL(form.action,location.href).origin!==origin||new URL(form.action,location.href).pathname!=='/mod/questionnaire/complete.php')throw Error('Не найдена штатная форма');
       const submit=Array.from(form.querySelectorAll('input[type="submit"],button[type="submit"]')).filter(e=>!e.disabled&&clean(e.value||e.textContent)==='Сдать ответы на опрос');
       if(submit.length!==1)throw Error('Не найдена кнопка сдачи анкеты');
@@ -4939,9 +4961,11 @@ const RDCReviewAudit=(()=>{
       for(const q of item.form.questions)for(const f of q.fields){
         const fieldset=document.getElementById(q.id);
         if(!fieldset||!form.contains(fieldset)||!Object.prototype.hasOwnProperty.call(t.answers,f.name))throw Error('Не найдено поле '+f.name);
-        const value=t.answers[f.name],els=Array.from(form.elements).filter(e=>e.name===f.name&&!e.disabled&&fieldset.contains(e));
+        let value=t.answers[f.name];const live=fs[0].questions.find(x=>x.id===q.id).fields.find(x=>x.name===f.name);
+        if(recommend(f)&&value){const label=f.options.find(o=>o.id===value)?.label;const matched=live.options.find(o=>normLabel(o.label)===normLabel(label));if(!matched)throw Error('Не найдена рекомендация');value=matched.id;}
+        const els=Array.from(form.elements).filter(e=>e.name===f.name&&!e.disabled&&fieldset.contains(e));
         if(f.kind==='radio'){
-          if(els.length!==f.options.length||els.some(e=>e.type!=='radio'||!f.options.some(o=>o.id===e.id)))throw Error('Изменились варианты '+f.name);
+          if(els.length!==f.options.length||els.some(e=>e.type!=='radio'||!live.options.some(o=>o.id===e.id)))throw Error('Изменились варианты '+f.name);
           const target=value?els.find(e=>e.id===value):null;
           if((f.required&&!target)||(value&&!target))throw Error('Нет согласованного ответа '+f.name);
           if(els.some(e=>e.checked&&e!==target))throw Error('Уже выбран другой ответ; не перезаписываю');
@@ -4960,6 +4984,7 @@ const RDCReviewAudit=(()=>{
       if(!activeTicket(t))return;
       for(const a of actions)a();
       if(!verify.every(f=>f())||!form.checkValidity())throw Error('Ответы не прошли проверку формы');
+      reportWorker(t,'filled');
       if(!activeTicket(t))return;
       // Consume the ticket before submission; no automatic retry after uncertain network results.
       t.stage='submitted';sessionStorage.setItem(surveyTicket,JSON.stringify(t));
@@ -4984,7 +5009,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller||fillAbort)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.43',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.44',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
@@ -5010,11 +5035,12 @@ const RDCReviewAudit=(()=>{
   const prepare=btn('Заполнить анкеты',()=>{
     try{if(!last)throw Error('Сначала собери анкеты или импортируй JSON');buildReview();review.open=true;}catch(e){say(String(e.message||e));}
   });
-  const resultLog=[];let fillAbort=null,fillWindow=null;
+  const logKey='rdc-survey-queue-log-v1',resultLog=parse(localStorage,logKey)?.events||[];let fillAbort=null,fillWindow=null;
+  const persistLog=()=>{try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-survey-queue-log-v1',version:'1.5.44',events:resultLog}));}catch{}};
   const resultButton=btn('Лог заполнения',()=>{
     const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({schema:'rdc-survey-queue-log-v1',events:resultLog},null,2)],{type:'application/json'}));a.href=u;a.download='RDC_Survey_Queue_'+now().replace(/[:.]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);
   });
-  resultButton.disabled=true;
+  resultButton.disabled=!resultLog.length;
   const cache=()=>{try{localStorage.setItem(surveyCache,JSON.stringify(last));}catch{}};
   imp.onchange=async()=>{try{
     if(controller||fillAbort)throw Error('Сначала останови текущую очередь');
@@ -5049,8 +5075,14 @@ const RDCReviewAudit=(()=>{
       }
       item.ui=fields;
     }
-    apply.onclick=()=>{for(const {f,el} of entries){if(rating(f)&&score.value)el.value=f.options[Number(score.value)-1].id;else if(recommend(f)&&yes.value)el.value=f.options.find(o=>o.label===yes.value).id;}};
-    const submit=document.createElement('button');submit.type='button';submit.textContent='Отправить все '+plans.length+' анкет';submit.style.cssText='display:block;width:100%;margin-top:8px;padding:8px;font-weight:bold';reviewBody.append(submit);
+    const applyRating=()=>{if(score.value)for(const {f,el} of entries)if(rating(f))el.value=f.options[Number(score.value)-1].id;};
+    const applyRecommendation=()=>{if(yes.value)for(const {f,el} of entries)if(recommend(f))el.value=f.options.find(o=>o.label===yes.value).id;};
+    const progress=document.createElement('div');progress.style.cssText='padding:5px 0;font-weight:bold';
+    const refreshProgress=()=>{const required=entries.filter(x=>x.f.required),done=required.filter(x=>x.f.kind==='checkbox'?x.el.checked:!!x.el.value).length;progress.textContent='Обязательных ответов заполнено: '+done+'/'+required.length;};
+    score.onchange=()=>{applyRating();refreshProgress();};yes.onchange=()=>{applyRecommendation();refreshProgress();};apply.onclick=()=>{applyRating();applyRecommendation();refreshProgress();};
+    for(const {el} of entries){el.addEventListener('change',refreshProgress);el.addEventListener('input',refreshProgress);}
+    apply.after(progress);refreshProgress();
+    const submit=document.createElement('button');submit.type='button';submit.textContent='Отправить все '+plans.length+' анкет';submit.style.cssText='display:block;width:100%;margin-top:8px;padding:8px;font-weight:bold';progress.after(submit);
     submit.onclick=()=>{
       try{
         if(controller||fillAbort)throw Error('Другая очередь уже работает');
@@ -5067,14 +5099,14 @@ const RDCReviewAudit=(()=>{
         const name='rdc-survey-worker-'+crypto.randomUUID();
         const win=window.open('about:blank',name);if(!win)throw Error('Разреши всплывающие окна Росдистанта');
         review.open=false;void fillQueue(jobs,win);
-      }catch(e){say(String(e.message||e));}
+      }catch(e){say(String(e.message||e));progress.textContent=String(e.message||e);progress.style.color='#ffb3b3';}
     };
   }
   async function fillQueue(jobs,win){
     fillAbort=new AbortController();const signal=fillAbort.signal;fillWindow=win;
-    const token=crypto.randomUUID();resultLog.length=0;requests=0;
+    const token=crypto.randomUUID();resultLog.length=0;persistLog();requests=0;
     run.disabled=true;prepare.disabled=true;stop.disabled=false;resultButton.disabled=false;
-    const event=(item,state,extra={})=>{resultLog.push({at:now(),id:item.id,course:item.course,state,...extra});};
+    const event=(item,state,extra={})=>{resultLog.push({at:now(),id:item.id,course:item.course,state,...extra});persistLog();};
     let confirmed=0,unconfirmed=0;
     const check=async item=>{
       const c={id:item.courseId,url:courseUrl(item.courseId)};
@@ -5097,7 +5129,7 @@ const RDCReviewAudit=(()=>{
           while(!signal.aborted&&Date.now()<until){
             await delay(2500);if(signal.aborted)break;
             const workerState=parse(localStorage,surveyResult);
-            if(workerState?.token===token&&workerState.id===item.id&&workerState.state!==seen){seen=workerState.state;event(item,seen,workerState.error?{error:workerState.error}:{});}
+            if(workerState?.token===token&&workerState.id===item.id&&workerState.state!==seen){seen=workerState.state;event(item,seen,workerState.error?{error:workerState.error}:{});say('Анкета '+(i+1)+'/'+jobs.length+': '+item.course+'\nЭтап: '+seen+(workerState.error?' — '+workerState.error:'')+'\nПодтверждено: '+confirmed);}
             if(seen==='error')throw Error(workerState.error||'Ошибка формы');
             const after=await check(item);
             if(fullGrade(after?.grade)){confirmed++;verified=true;event(item,'confirmed',{grade:after.grade});break;}
@@ -5116,7 +5148,7 @@ const RDCReviewAudit=(()=>{
   stop.onclick=()=>{controller?.abort();if(fillAbort){fillAbort.abort();localStorage.removeItem(surveyGate);try{fillWindow?.close();}catch{}}};
   window.addEventListener('pagehide',()=>{if(fillAbort){fillAbort.abort();localStorage.removeItem(surveyGate);try{fillWindow?.close();}catch{}}});
   const cached=parse(localStorage,surveyCache);
-  if(cached){try{planFrom(cached);last=cached;save.disabled=false;render();}catch{}}
+  if(cached){try{planFrom(cached);last=cached;save.disabled=false;render();}catch(e){say('Кэш анкет: '+String(e.message||e));}}
   else say('Собери анкеты или импортируй JSON. Заполнение запускается только после выбора и подтверждения твоих ответов.');
 
 })();
