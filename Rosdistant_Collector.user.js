@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.41
+// @version      1.5.42
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.41', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.42', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.41';
+  const ORIGIN = location.origin, VERSION = '1.5.42';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.41',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.42',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -4269,6 +4269,61 @@ const RDCReviewAudit=(()=>{
     const started=Date.now(),materials=[],events=[];
     let clicked=false,studyClicked=false,stopped=false,steps=0,idle=0,previous='',stable=0,question=null,last='',bytes=0,truncated=false,lastLayout='',lastChange=Date.now(),tickCount=0;
     let pendingNext=null,sectionCount=0,visitedSections=[],seenSections=new Set(),lastScan=0,unrecognizedSince=0,questionCandidate=null;
+    const completeSections=new Set();
+    let traverse=null,rewindAt=0,rewindTried=false,expectedTotal=null;
+    const completePass=sec=>Number.isInteger(sec?.total)&&sec.index===sec.total&&Array.from({length:sec.total},(_,i)=>i+1).every(i=>completeSections.has(i));
+    function scrollSurface(d){
+      const main=deepElements(d,'.content__main').filter(e=>shown(e)&&e.clientHeight>=35&&e.clientWidth>=50);
+      if(main.length===1)return main[0];
+      if(main.length>1)return null;
+      const {root,ranked}=scrollInfo(d);return ranked[0]?.el||root||null;
+    }
+    function rewindToContents(d,sec){
+      if(rewindAt)return Date.now()-rewindAt<20000;
+      if(rewindTried)return false;
+      const buttons=deepElements(d,'.navigation-menu__buttons .button__btn-contents').filter(e=>shown(e)&&usable(e));
+      if(buttons.length!==1)return false;
+      const el=buttons[0];el.scrollIntoView({block:'center',behavior:'instant'});
+      const b=el.getBoundingClientRect(),hit=d.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+      if(!hit||(hit!==el&&!el.contains(hit)))return false;
+      rewindAt=Date.now();rewindTried=true;studyClicked=false;
+      log('traversal_return_contents',{id,from:sec?.index,total:sec?.total});el.click();return true;
+    }
+    function traverseSection(d,sec){
+      const el=scrollSurface(d);
+      if(!el)return 'unknown';
+      const max=()=>Math.max(0,el.scrollHeight-el.clientHeight);
+      const setTop=top=>{try{el.scrollTo({top,behavior:'instant'});}catch{el.scrollTop=top;}};
+      if(!traverse||traverse.key!==sec.key||traverse.el!==el){
+        traverse={key:sec.key,el,startedAt:Date.now(),bottomAt:0,lastMax:-1,topVerified:false,steps:0};
+        completeSections.delete(sec.index);
+        setTop(0);log('traversal_section_start',{id,index:sec.index,total:sec.total,top:el.scrollTop,height:el.clientHeight,scrollHeight:el.scrollHeight});
+        return 'moving';
+      }
+      if(!traverse.topVerified){
+        if(el.scrollTop>2){setTop(0);return 'moving';}
+        traverse.topVerified=true;
+      }
+      if(d.readyState!=='complete'||Date.now()-traverse.startedAt<750)return 'moving';
+      const limit=max(),top=el.scrollTop;
+      if(top<limit-2){
+        traverse.bottomAt=0;
+        const target=Math.min(limit,top+Math.max(20,Math.floor(el.clientHeight*.8)));
+        setTop(target);
+        if(el.scrollTop>top+0.5){traverse.steps++;steps++;lastChange=Date.now();idle=0;log('traversal_scroll',{id,index:sec.index,total:sec.total,before:top,after:el.scrollTop,max:limit,height:el.clientHeight});}
+        else if(Date.now()-traverse.startedAt>25000)return 'blocked';
+        return 'moving';
+      }
+      if(traverse.lastMax!==limit||!traverse.bottomAt){
+        traverse.lastMax=limit;traverse.bottomAt=Date.now();return 'moving';
+      }
+      if(Date.now()-traverse.bottomAt<1200)return 'moving';
+      if(!completeSections.has(sec.index)){
+        completeSections.add(sec.index);record();
+        log('traversal_section_complete',{id,index:sec.index,total:sec.total,top:el.scrollTop,max:limit,steps:traverse.steps,completed:[...completeSections]});
+      }
+      return 'done';
+    }
     const event=kind=>{events.push({at:iso(),kind});log(kind,{id});};
     function record(){
       const snap=scanVisible(),content={pages:snap.pages.filter(x=>x.depth>0),frames:snap.frames,contentSeen:snap.contentSeen};
@@ -4278,7 +4333,7 @@ const RDCReviewAudit=(()=>{
     function finish(state,reason){
       if(stopped)return;stopped=true;clearInterval(loop);log('player_finish',{id,state,reason,steps,questionVisible:!!question});
       try{const current=getRun();if(!active(current,id)||current.token!==r.token)return;record();
-        const final=scanVisible(),x={schema:'rdc-eng-lecture-v3',runId:r.runId,token:r.token,id,title:lectureTitles[ids.indexOf(id)],state,reason,question,questionCandidate,materials,sections:visitedSections,sectionTransitions:sectionCount,final:final.pages.map(p=>({...p,visibleText:p.visibleText.slice(0,10000)})),frames:final.frames,events,truncated,answerSent:false,finishedAt:iso()};
+        const final=scanVisible(),x={schema:'rdc-eng-lecture-v3',runId:r.runId,token:r.token,id,title:lectureTitles[ids.indexOf(id)],state,reason,question,questionCandidate,materials,sections:visitedSections,fullyScrolledSections:[...completeSections],expectedTotal,sectionTransitions:sectionCount,final:final.pages.map(p=>({...p,visibleText:p.visibleText.slice(0,10000)})),frames:final.frames,events,truncated,answerSent:false,finishedAt:iso()};
         while(JSON.stringify(x).length>230000&&x.materials.length){x.materials.shift();x.truncated=true;}
         localStorage.setItem(resultKey(r,id),JSON.stringify(x));log('result_saved',{id,state,materialScreens:materials.length,questionVisible:!!question});status.textContent='Сохранено: '+reason;
         if(r.mode==='study'){if(question)showKey(id,question);status.textContent=question?'Самопроверка открыта. Распознаю элементы ответа.':reason+'. Учебная очередь приостановится.';log('study_player_kept_open',{id});if(question)setTimeout(()=>fillVisibleKey(id,{automatic:true,token:r.token,freshStart:clicked}),350);}
@@ -4319,7 +4374,12 @@ const RDCReviewAudit=(()=>{
         if(tickCount===1||tickCount%16===0)log('lecture_layout_report',{id,layout:docs.map(layoutReport)});
         if(!docs.length||docs.every(d=>/\/mod\/scorm\/loadSCO\.php$/.test(d.location.pathname)||d.readyState==='loading'||!norm(d.body?.innerText))){status.textContent='Ожидаю загрузки содержимого лекции';if(Date.now()-started>100000)finish('partial','Содержимое лекции не загрузилось');return;}
         log('player_tick',{id,steps,idle,clicked,docs:docs.map(d=>({path:safePath(d.location.href),textLength:norm(d.body?.innerText).length,startButtons:actions(d,'начать').length,answerButtons:actions(d,'ответить').length})),frames:docs.length?undefined:frameReport()});
-        if(Date.now()-started>190000){finish('partial',docs.length?'Вопрос не распознан за время сбора':'Учебный фрейм недоступен');return;}
+        if(Date.now()-started>210000){finish('partial',docs.length?'Вопрос не распознан за время сбора':'Учебный фрейм недоступен');return;}
+        const hasOpenQuestion=docs.some(d=>actions(d,'ответить').length>0);
+        if(hasOpenQuestion&&!completePass(sec)&&!clicked){
+          if(lesson&&rewindToContents(lesson,sec)){status.textContent='Возвращаюсь к началу лекции для полного просмотра';return;}
+          finish('partial','Самопроверка открыта без подтверждения просмотра всех разделов; вернись к содержанию и повтори запуск');return;
+        }
         const qs=docs.map(questionOf).filter(Boolean);
         if(qs.length===1){const sig=JSON.stringify(qs[0]);stable=sig===previous?stable+1:1;previous=sig;if(stable>=2){question=qs[0];log('question_type_detected',{id,type:question.type||'unknown',options:question.options?.length||0,left:question.columns?.left?.length||0,right:question.columns?.right?.length||0,columnsDetected:question.columnsDetected??null});event('question_visible');finish('question_collected','Видимый вопрос сохранён без ответа');}return;}
         if(qs.length>1){finish('partial','Несколько областей вопроса');return;}
@@ -4347,8 +4407,27 @@ const RDCReviewAudit=(()=>{
             }
           }
         }
+        if(rewindAt){
+          if(sec?.index===1){rewindAt=0;traverse=null;completeSections.clear();expectedTotal=null;}
+          else{
+            if(Date.now()-rewindAt>20000){finish('partial','Не удалось вернуться к первому разделу');return;}
+            status.textContent='Ожидаю первый раздел после возврата к содержанию';return;
+          }
+        }
+        if(Number.isInteger(sec?.index)){
+          if(expectedTotal===null)expectedTotal=sec.total;
+          if(expectedTotal!==sec.total){finish('partial','Изменилось число разделов лекции');return;}
+          if(sec.index>1&&!Array.from({length:sec.index-1},(_,i)=>i+1).every(i=>completeSections.has(i))){
+            if(rewindToContents(lesson,sec)){status.textContent='Лекция открылась с середины. Возвращаюсь к началу';return;}
+            finish('partial','Пропущены предыдущие разделы; открой содержание и начни с первого');return;
+          }
+          const progress=traverseSection(lesson,sec);
+          if(progress==='unknown'||progress==='blocked'){finish('partial','Не удалось подтвердить прокрутку раздела '+sec.index);return;}
+          if(progress!=='done'){status.textContent='Полный просмотр: раздел '+sec.index+'/'+sec.total+'; завершено '+completeSections.size+'/'+sec.total;return;}
+        }
         const starts=docs.map(startButton).filter(Boolean);log('start_search',{id,found:starts.length});
-        if(starts.length===1){const el=starts[0];el.scrollIntoView({block:'center',behavior:'instant'});const box=el.getBoundingClientRect(),w=el.ownerDocument.defaultView;if(box.bottom>0&&box.top<w.innerHeight&&box.right>0&&box.left<w.innerWidth&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'){clicked=true;event('self_check_started');el.click();return;}}
+        if(starts.length&&!completePass(sec)){finish('partial','Самопроверка найдена до подтверждения просмотра всех разделов');return;}
+        if(starts.length===1){log('traversal_pass_complete',{id,sections:[...completeSections],total:sec.total});const el=starts[0];el.scrollIntoView({block:'center',behavior:'instant'});const box=el.getBoundingClientRect(),w=el.ownerDocument.defaultView;if(box.bottom>0&&box.top<w.innerHeight&&box.right>0&&box.left<w.innerWidth&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'){clicked=true;event('self_check_started');el.click();return;}}
         if(starts.length>1){finish('partial','Несколько кнопок «Начать»');return;}
         if(docs.length){
           let moved=false;for(const d of docs.slice().reverse())if(scrollStep(d)){moved=true;break;}
@@ -4637,7 +4716,7 @@ const RDCReviewAudit=(()=>{
     const primary=document.createElement('div');
     primary.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:5px';
     if(coursePage){
-      take('Учебная очередь с ответами',primary,'▶ Пройти лекции');
+      take('Учебная очередь с ответами',primary,'▶ Полный просмотр и ответы');
       take('Стоп пакетного сбора',primary,'■ Стоп');
       take('Импорт JSON ответов лекций',primary,'Импорт ответов');
       take('Обновить баллы',primary,'Обновить баллы');
@@ -4802,7 +4881,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.41',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.42',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
