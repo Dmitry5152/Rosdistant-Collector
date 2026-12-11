@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.10
+// @version      1.5.11
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -1491,7 +1491,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.9';
+  const ORIGIN = location.origin, VERSION = isScorm ? '1.5.11' : '1.5.9';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -1680,14 +1680,22 @@ const RDCReviewAudit=(()=>{
   // Never start an attempt, submit forms, navigate, or read browser storage containing credentials.
   function manualCapture(){
     const mode=isProjectiva?'Proektiva':isScorm?'Rosdistant_SCORM':'Rosdistant_Book',key='rdc_capture_1_3_'+mode;
-    let pages=[];
+    let pages=[],autoTimer=null,autoLast='',autoPending='',autoTicks=0;
     try{const old=JSON.parse(sessionStorage.getItem(key)||'[]');if(Array.isArray(old))pages=old.slice(0,100);}catch{}
     const p=document.createElement('div');p.id='rdc-panel';p.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:300px;max-width:90vw;background:#142236;color:white;border:1px solid #53677e;border-radius:12px;padding:14px;font:14px/1.45 Arial;';
     p.innerHTML='<b>Выгрузка '+mode+' v'+VERSION+'</b><p id="rdc-msg"></p><button id="rdc-add">Добавить открытую страницу</button> <button id="rdc-export">Скачать JSON</button> <button id="rdc-clear">Очистить</button><p style="font-size:11px">Открывай нужные разделы самостоятельно. Сбор только по нажатию. Не запускает тесты и не отправляет данные.</p>';
     document.body.append(p);
     for(const b of p.querySelectorAll('button'))b.style.cssText='margin:3px;padding:7px;border-radius:5px;border:0;cursor:pointer;';
     const msg=t=>{p.querySelector('#rdc-msg').textContent=t;};
-    const show=()=>msg('Сохранено страниц: '+pages.length+'. Открой следующий раздел или скачай отчёт.');
+    const scormPlayer=isScorm&&(/^\/mod\/scorm\/player\.php$/.test(location.pathname)||/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(location.pathname));
+    let autoBtn=null;
+    const show=()=>msg('Сохранено страниц: '+pages.length+(autoTimer!==null?'. Автосбор включён — проходи курс самостоятельно.':'. Открой следующий раздел или скачай отчёт.'));
+    function stopAuto(){if(autoTimer!==null){clearInterval(autoTimer);autoTimer=null;}if(autoBtn)autoBtn.textContent='Включить автосбор';autoPending='';autoTicks=0;}
+    if(scormPlayer){
+      autoBtn=document.createElement('button');autoBtn.type='button';autoBtn.textContent='Включить автосбор';autoBtn.style.cssText='margin:3px;padding:7px;border-radius:5px;border:0;cursor:pointer;';
+      p.querySelector('#rdc-export').before(autoBtn);
+      const note=p.querySelector('p:last-child');note.textContent='Автосбор сохраняет открытые экраны при ручном прохождении. Не нажимает кнопки курса, не отвечает, не меняет оценки. Перед закрытием окна скачай JSON.';
+    }
     function snapshot(doc,depth=0){
       const base=doc.location.href,el=area(doc);
       const value=textOf(el,180000);
@@ -1721,24 +1729,61 @@ const RDCReviewAudit=(()=>{
         if(out.frames.length>=20)break;
         try{if(fr.contentDocument?.body)out.frames.push(snapshot(fr.contentDocument,depth+1));else out.frames.push({status:'Недоступный или внешний фрейм',url:publicLink(fr.getAttribute('src'),base)});}catch{out.frames.push({status:'Недоступный фрейм'});}
       }
+      if(scormPlayer&&/\/mod_scorm\/content\/\d+\/scormcontent\//.test(doc.location.pathname)){
+        out.visibleControls=[];
+        for(const node of el.querySelectorAll('button,a[href],input:not([type="hidden"]):not([type="password"]),select,textarea,[role="button"],[role="radio"],[role="checkbox"],[role="option"],[role="listbox"]')){
+          if(node.closest('#rdc-panel,[hidden],[aria-hidden="true"]')||!node.getClientRects().length)continue;
+          const style=doc.defaultView.getComputedStyle(node);if(style.visibility==='hidden'||style.display==='none')continue;
+          const label=clean(node.getAttribute('aria-label')||node.innerText||node.labels?.[0]?.innerText||node.getAttribute('placeholder')||node.getAttribute('title')||'').slice(0,1000);
+          const control={tag:node.tagName.toLowerCase(),role:node.getAttribute('role')||null,type:node.getAttribute('type')||null,label,disabled:!!node.disabled||node.getAttribute('aria-disabled')==='true'};
+          for(const k of ['aria-checked','aria-selected','aria-expanded'])if(node.hasAttribute(k))control[k]=node.getAttribute(k);
+          if(node.matches('input[type="radio"],input[type="checkbox"]'))control.checked=node.checked;
+          out.visibleControls.push(control);if(out.visibleControls.length>=350)break;
+        }
+      }
       return out;
     }
+    function scormSignature(data){
+      const parts=[];
+      function walk(x){if(x.visibleControls){parts.push([x.url,x.title,(x.visibleText||'').replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,'<time>'),x.visibleControls.filter(c=>!['Play','Pause','Seek','Mute','Unmute'].includes(c.label))]);}for(const fr of x.frames||[])walk(fr);}
+      walk(data);return parts.length?JSON.stringify(parts):'';
+    }
+    function saveScormAuto(data,sig){
+      if(pages.some(x=>scormSignature(x)===sig))return;
+      if(pages.length>=100){stopAuto();msg('Лимит 100 страниц. Скачай JSON, затем очисти список.');return;}
+      data.capturedAt=new Date().toISOString();data.captureMode='auto';pages.push(data);
+      try{sessionStorage.setItem(key,JSON.stringify(pages));show();}catch{stopAuto();msg('Хранилище заполнено. Последний снимок в памяти; скачай JSON перед закрытием.');}
+    }
+    function autoScan(){
+      if(document.hidden||document.querySelector('input[type="password"]'))return;
+      try{
+        const data=snapshot(document),sig=scormSignature(data);if(!sig||sig===autoLast)return;
+        if(sig!==autoPending){autoPending=sig;autoTicks=1;return;}
+        if(++autoTicks<2)return;
+        autoLast=sig;saveScormAuto(data,sig);
+      }catch(e){stopAuto();msg('Автосбор остановлен: '+clean(e.message||e));}
+    }
+    if(autoBtn)autoBtn.onclick=()=>{
+      if(autoTimer!==null){stopAuto();show();return;}
+      autoLast='';autoPending='';autoTicks=0;autoTimer=setInterval(autoScan,1800);autoBtn.textContent='Остановить автосбор';show();autoScan();
+    };
     p.querySelector('#rdc-add').onclick=()=>{
       if(document.querySelector('input[type="password"]')){msg('Сначала войди в аккаунт и открой учебный раздел.');return;}
       try{
         const data=snapshot(document);data.capturedAt=new Date().toISOString();
         // Keep different SCORM slides even when they share one player URL.
         const existing=pages.findIndex(x=>x.url===data.url&&x.text===data.text&&JSON.stringify(x.frames)===JSON.stringify(data.frames)&&JSON.stringify(x.visibleLabels)===JSON.stringify(data.visibleLabels)&&JSON.stringify(x.observedResources)===JSON.stringify(data.observedResources));
-        if(existing>=0)pages[existing]=data;else if(pages.length<100)pages.push(data);else{msg('Достигнут лимит 100 страниц. Скачай отчёт, затем очисти список.');return;}
+        if(existing>=0)pages[existing]=data;else if(pages.length<100)pages.push(data);else{stopAuto();msg('Достигнут лимит 100 страниц. Скачай отчёт, затем очисти список.');return;}
         try{sessionStorage.setItem(key,JSON.stringify(pages));show();}catch{msg('Страница сохранена только в памяти. Скачай JSON перед переходом.');}
       }catch(e){msg('Ошибка снимка: '+clean(e.message||e));}
     };
     p.querySelector('#rdc-export').onclick=()=>{
       if(!pages.length){msg('Сначала нажми «Добавить открытую страницу».');return;}
-      const blob=new Blob([JSON.stringify({version:VERSION,mode,exportedAt:new Date().toISOString(),pages,limitations:['Только страницы, вручную открытые и добавленные пользователем; закрытое и внешние фреймы не обходятся.','Наблюдавшиеся ресурсы перечисляются ссылками; невидимые элементы, canvas и внешние фреймы могут не содержать извлекаемого текста.']},null,2)],{type:'application/json;charset=utf-8'});
+      stopAuto();
+      const blob=new Blob([JSON.stringify({version:VERSION,mode,exportedAt:new Date().toISOString(),pages,limitations:['Только страницы, открытые пользователем и сохранённые вручную или включённым автосбором; закрытое и внешние фреймы не обходятся.','Наблюдавшиеся ресурсы перечисляются ссылками; невидимые элементы, canvas и внешние фреймы могут не содержать извлекаемого текста.']},null,2)],{type:'application/json;charset=utf-8'});
       const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=mode+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);show();
     };
-    p.querySelector('#rdc-clear').onclick=()=>{if(confirm('Очистить локальный список сохранённых страниц?')){pages=[];try{sessionStorage.removeItem(key);}catch{}show();}};
+    p.querySelector('#rdc-clear').onclick=()=>{if(confirm('Очистить локальный список сохранённых страниц?')){stopAuto();pages=[];try{sessionStorage.removeItem(key);}catch{}show();}};
     show();
   }
   const panel=document.createElement('div'); panel.id='rdc-panel';
