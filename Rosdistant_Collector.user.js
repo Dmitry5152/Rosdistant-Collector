@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.35
+// @version      1.5.36
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.35', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.36', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.35';
+  const ORIGIN = location.origin, VERSION = '1.5.36';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.35',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.36',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3396,9 +3396,242 @@ const RDCReviewAudit=(()=>{
       }}catch(e){out.push({depth,error:String(e.name||e)});}
     }visit(document,0);return out;
   }
+
+  // Opt-in diagnostic recording, only for the twelve known SCORM lectures.
+  // Never captures typed values, keystrokes, cookies, hidden fields or raw HTML.
+  const recSettingKey='rdc-eng-click-recording-v1',recDataKey='rdc-eng-manual-clicks-v1';
+  const recMaxEvents=180,recMaxBytes=420000,recDuration=2*60*60*1000;
+  let recError='',recToggle=null,recCount=null,recTimer=null;
+  const recAttached=new Map(),recPointers=new Map(),recLastRelease=new WeakMap();
+  const recId=()=>lecturePlayer?ids[lectureTitles.indexOf(norm(document.querySelector('#scorm_toc_title')?.textContent))]:lectureView?id:null;
+  function recSetting(){
+    const x=read(recSettingKey);
+    return x?.courseId==='9662'&&typeof x.session==='string'&&Number.isFinite(x.until)&&x.until>Date.now()?x:null;
+  }
+  function recData(){
+    const x=read(recDataKey);
+    return x?.schema==='rdc-eng-manual-clicks-v1'&&Array.isArray(x.events)?x:{schema:'rdc-eng-manual-clicks-v1',courseId:'9662',events:[],dropped:0};
+  }
+  function recClean(value,max=300){
+    return norm(value).replace(/[\w.+-]+@[\w.-]+\.[\p{L}]{2,}/gu,'[email]').replace(/(?:\+7|8)[\s()-]*\d{3}[\s()-]*\d{3}[\s()-]*\d{2}[\s()-]*\d{2}(?!\d)/g,'[phone]').replace(/\b(?:sesskey|csrf(?:token)?|token|password|authorization|apikey|sessionid)\s*[:=]\s*["']?[^\s"'&,;<>]+/gi,'[redacted]').replace(/\b[A-Za-z0-9_-]{48,}\b/g,'[redacted]').slice(0,max);
+  }
+  function recParent(e){return e?.parentElement||e?.getRootNode?.()?.host||null;}
+  function recPrivate(e){
+    for(let n=e,i=0;n&&i<45;n=recParent(n),i++){
+      if(n.matches?.('[id^="rdc-"],[contenteditable]:not([contenteditable="false"]),textarea,input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input[type="password"],input[type="search"],input[type="number"],input[type="hidden"],input[type="file"],[role="textbox"]'))return true;
+    }return false;
+  }
+  function recLocator(e){
+    const chain=[];let n=e;
+    for(let i=0;n?.nodeType===1&&i<24;i++){
+      const tag=n.localName||n.tagName?.toLowerCase(),root=n.getRootNode();
+      if(n===n.ownerDocument.documentElement){chain.unshift({tag:'html',nth:1});break;}
+      const parent=n.parentElement;
+      const siblings=Array.from((parent||root)?.children||[]).filter(x=>x.localName===n.localName);
+      chain.unshift({tag,nth:siblings.indexOf(n)+1});
+      if(!parent&&root?.host){chain.unshift({shadow:true});n=root.host;}
+      else n=parent;
+    }
+    return chain[0]?.tag==='html'?chain:null;
+  }
+  function recResolve(d,chain){
+    if(!Array.isArray(chain)||chain[0]?.tag!=='html')return null;
+    let n=d.documentElement;
+    for(const part of chain.slice(1)){
+      if(part.shadow){n=n?.shadowRoot;if(!n)return null;continue;}
+      n=Array.from(n?.children||[]).filter(x=>x.localName===part.tag)[part.nth-1];
+      if(!n)return null;
+    }return n?.nodeType===1?n:null;
+  }
+  function recSelector(chain){
+    return Array.isArray(chain)?chain.map(x=>x.shadow?'::shadow':x.tag+':nth-of-type('+x.nth+')').join(' > '):null;
+  }
+  function recText(e,max=400){
+    if(!e||recPrivate(e))return '';
+    // Text only from visible elements; never read input.value or hidden markup.
+    const w=e.ownerDocument.defaultView;
+    if(!e.getClientRects().length||w.getComputedStyle(e).visibility==='hidden'||e.closest('[hidden],[aria-hidden="true"]'))return '';
+    if(e.matches('input,textarea,select'))return recClean(Array.from(e.labels||[]).map(l=>l.innerText||'').join(' ')||e.getAttribute('aria-label')||'',max);
+    // SVG graphical paths have no useful visible text.
+    if(e.namespaceURI==='http://www.w3.org/2000/svg')return recClean(e.getAttribute('aria-label')||'',max);
+    // A visible parent may contain a private editor; exclude its contents entirely.
+    if(e.querySelector('textarea,[contenteditable]:not([contenteditable="false"]),input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input[type="password"],input[type="search"],input[type="number"]'))return '';
+    return recClean(e.innerText||'',max);
+  }
+  function recNode(e,{children=false,textLimit=350}={}){
+    if(!e||e.nodeType!==1||recPrivate(e))return null;
+    try{
+      const w=e.ownerDocument.defaultView,st=w.getComputedStyle(e),b=e.getBoundingClientRect();
+      const attrs={};
+      for(const k of ['role','aria-label','aria-checked','aria-selected','aria-pressed','aria-disabled','data-state','type','tabindex','title','draggable']){
+        const v=e.getAttribute(k);if(v!==null)attrs[k]=recClean(v,140);
+      }
+      const chain=recLocator(e),out={tag:e.localName,id:recClean(e.id,120),class:recClean(e.getAttribute('class'),220),text:recText(e,textLimit),selector:recSelector(chain),attrs,rect:{x:Math.round(b.x),y:Math.round(b.y),w:Math.round(b.width),h:Math.round(b.height)},style:{cursor:st.cursor,pointerEvents:st.pointerEvents,display:st.display,visibility:st.visibility,opacity:st.opacity,background:st.backgroundColor,border:st.borderColor,color:st.color}};
+      if(e.matches('input[type="radio"],input[type="checkbox"]'))out.checked=!!e.checked;
+      if('disabled' in e)out.disabled=!!e.disabled;
+      if(children){
+        out.children=Array.from(e.children).filter(x=>!recPrivate(x)&&!x.matches('script,style,iframe,object')).slice(0,8).map(c=>({tag:c.localName,class:recClean(c.getAttribute('class'),150),text:recText(c,140),checked:c.getAttribute('aria-checked'),selected:c.getAttribute('aria-selected')}));
+        out.svg=Array.from(e.querySelectorAll('svg,use,path,rect,circle,polyline,polygon,line')).slice(0,12).map(n=>{
+          const st=w.getComputedStyle(n),ref=n.getAttribute('href')||n.getAttribute('xlink:href')||'';
+          return {tag:n.localName,class:recClean(n.getAttribute('class'),120),ref:/^#[A-Za-z0-9_.:-]{1,100}$/.test(ref)?ref:null,d:recClean(n.getAttribute('d'),180),points:recClean(n.getAttribute('points'),120),fill:st.fill,stroke:st.stroke,opacity:st.opacity,display:st.display,visibility:st.visibility};
+        });
+      }
+      return out;
+    }catch{return null;}
+  }
+  const recControlSelector='.ce-checkbox,.ce-radio,[role="checkbox"],[role="radio"],[role="button"],button,label,input[type="checkbox"],input[type="radio"],select,option,a,[draggable="true"],[tabindex],[class*="matching"],[class*="marker"],[class*="button"]';
+  function recTarget(e){
+    const target=e.composedPath?.().find(x=>x?.nodeType===1)||e.target;
+    return target?.nodeType===1&&!recPrivate(target)?target:null;
+  }
+  function recSnapshot(target){
+    if(!target||recPrivate(target))return null;
+    let control=null;const ancestors=[];
+    for(let n=target,i=0;n&&i<7;n=recParent(n),i++){
+      if(!control&&n.matches?.(recControlSelector))control=n;
+      if(i>0&&n!==n.ownerDocument.body&&n!==n.ownerDocument.documentElement){const a=recNode(n,{children:false,textLimit:150});if(a)ancestors.push(a);}
+      if(n===n.ownerDocument.body)break;
+    }
+    return {element:recNode(target,{children:true}),control:control&&control!==target?recNode(control,{children:true}):null,ancestors:ancestors.slice(0,5)};
+  }
+  function recRef(target){
+    if(!target||recPrivate(target))return null;
+    const d=target.ownerDocument,chain=recLocator(target);
+    let control=null;for(let n=target,i=0;n&&i<7;n=recParent(n),i++)if(n.matches?.(recControlSelector)){control=n;break;}
+    return {d,target,chain,control,controlChain:recLocator(control)};
+  }
+  function recAfter(ref){
+    if(!ref)return null;
+    const target=ref.target.isConnected?ref.target:recResolve(ref.d,ref.chain);
+    const control=ref.control?.isConnected?ref.control:recResolve(ref.d,ref.controlChain);
+    return {targetReplaced:target!==ref.target,controlReplaced:control!==ref.control,element:recNode(target,{children:true}),control:control&&control!==target?recNode(control,{children:true}):null};
+  }
+  function recWrite(session,uid,patch,create=false){
+    try{
+      if(recSetting()?.session!==session)return false;
+      const data=recData();let event=data.events.find(x=>x.uid===uid&&x.session===session);
+      if(!event){if(!create)return false;event={uid,session};data.events.push(event);}
+      Object.assign(event,patch);
+      while(data.events.length>recMaxEvents){data.events.shift();data.dropped=(data.dropped||0)+1;}
+      let encoded=JSON.stringify(data);
+      while(encoded.length>recMaxBytes&&data.events.length>1){data.events.shift();data.dropped=(data.dropped||0)+1;encoded=JSON.stringify(data);}
+      if(encoded.length>recMaxBytes)throw Error('Слишком большой снимок элемента');
+      localStorage.setItem(recDataKey,encoded);recError='';recRefreshUI();return true;
+    }catch(e){recError=String(e.message||e);recRefreshUI();return false;}
+  }
+  function recPoint(e){return {x:Math.round(e.clientX||0),y:Math.round(e.clientY||0),button:e.button,pointerType:recClean(e.pointerType||'mouse',20)};}
+  function recFrame(d){
+    const chain=[];let w=d.defaultView;
+    try{for(let i=0;w&&w!==window&&i<6;i++){const f=w.frameElement;if(!f)break;chain.unshift({id:recClean(f.id,100),selector:recSelector(recLocator(f)),path:safePath(w.location.href)});w=w.parent;}}catch{}
+    return {path:safePath(d.location.href),chain};
+  }
+  function recAllowedDoc(d){
+    try{
+      if(!recId()||!d?.body||d.location.origin!==location.origin)return false;
+      if(d===document)return lectureView||lecturePlayer;
+      return lecturePlayer&&(/^\/pluginfile\.php\/\d+\/mod_scorm\/content\//.test(d.location.pathname)||/^\/mod\/scorm\//.test(d.location.pathname));
+    }catch{return false;}
+  }
+  function recContext(d){
+    let section=null;try{if(d!==document){const sec=sectionOf(d);section={index:sec.index,total:sec.total,heading:recClean(sec.head,180)};}}catch{}
+    return {at:iso(),page:pageTag,lectureId:recId(),lectureTitle:lectureTitles[ids.indexOf(recId())]||'',route:p,frame:recFrame(d),section};
+  }
+  function recNew(session,d,kind,patch){
+    const uid=crypto.randomUUID();
+    return recWrite(session,uid,{...recContext(d),kind,...patch},true)?uid:null;
+  }
+  function recScheduleAfter(session,uid,ref){
+    if(!uid||!ref)return;
+    const observe=label=>{try{if(recSetting()?.session===session)recWrite(session,uid,{[label]:recAfter(ref)});}catch{}};
+    // State after the normal handler and after animations/framework rerender.
+    setTimeout(()=>observe('after200ms'),200);setTimeout(()=>observe('after900ms'),900);
+  }
+  function recPointerDown(e){
+    if(!e.isTrusted||e.button!==0)return;
+    const cfg=recSetting(),target=recTarget(e),d=e.currentTarget;
+    if(!cfg||!target||!recAllowedDoc(d))return;
+    const ref=recRef(target),point=recPoint(e);
+    const uid=recNew(cfg.session,d,'pointer',{before:{point,...recSnapshot(target)}});
+    if(uid)recPointers.set(d,{uid,session:cfg.session,ref,point,pointerId:e.pointerId,at:Date.now()});
+  }
+  function recPointerUp(e){
+    if(!e.isTrusted||e.button!==0)return;
+    const d=e.currentTarget,cfg=recSetting(),active=recPointers.get(d);
+    recPointers.delete(d);
+    if(!cfg||!active||active.session!==cfg.session||active.pointerId!==e.pointerId||!recAllowedDoc(d))return;
+    const hit=d.elementFromPoint(e.clientX,e.clientY),target=hit?.nodeType===1&&!recPrivate(hit)?hit:recTarget(e);
+    const point=recPoint(e),drag=Math.hypot(point.x-active.point.x,point.y-active.point.y)>9;
+    const ref=recRef(target)||active.ref;
+    recWrite(cfg.session,active.uid,{kind:drag?'drag':'pointer',release:{point,...recSnapshot(target)}});
+    recLastRelease.set(d,{...active,ref,releaseAt:Date.now(),drag});
+    if(drag)recScheduleAfter(cfg.session,active.uid,ref);
+  }
+  function recClick(e){
+    if(!e.isTrusted||e.button!==0)return;
+    const cfg=recSetting(),target=recTarget(e),d=e.currentTarget;
+    if(!cfg||!target||!recAllowedDoc(d))return;
+    const recent=recLastRelease.get(d);
+    recLastRelease.delete(d);
+    const snap={point:recPoint(e),...recSnapshot(target)};
+    let uid;
+    if(recent&&recent.session===cfg.session&&!recent.drag&&Date.now()-recent.releaseAt<900){
+      uid=recent.uid;recWrite(cfg.session,uid,{kind:'click',click:snap});
+    }else uid=recNew(cfg.session,d,'click',{click:snap,before:recent?.session===cfg.session?undefined:{note:'Нет события pointerdown; например, активация с клавиатуры.'}});
+    recScheduleAfter(cfg.session,uid,recRef(target));
+  }
+  function recRefreshUI(){
+    if(!recToggle||!recCount)return;
+    const cfg=recSetting(),data=recData();
+    recToggle.textContent=cfg?'■ Остановить запись кликов':'● Включить запись кликов';
+    recToggle.style.background=cfg?'#9c2424':'';recToggle.style.color=cfg?'white':'';
+    recCount.textContent=(cfg?'Запись включена':'Запись выключена')+' · действий: '+data.events.length+(data.dropped?' · старых удалено: '+data.dropped:'')+(recError?' · ошибка: '+recError:'');
+  }
+  function recDetach(){
+    for(const controller of recAttached.values())controller.abort();
+    recAttached.clear();recPointers.clear();
+    if(recTimer!==null){clearInterval(recTimer);recTimer=null;}
+  }
+  function recSync(){
+    recRefreshUI();
+    if(!recSetting()||!(lecturePlayer||lectureView)){recDetach();return;}
+    const docs=[document,...(lecturePlayer?lessonDocs():[])].filter(recAllowedDoc);
+    for(const [d,controller] of recAttached)if(!docs.includes(d)){controller.abort();recAttached.delete(d);recPointers.delete(d);}
+    for(const d of docs)if(!recAttached.has(d)){
+      try{
+        const controller=new AbortController(),opts={capture:true,passive:true,signal:controller.signal};
+        d.addEventListener('pointerdown',recPointerDown,opts);d.addEventListener('pointerup',recPointerUp,opts);d.addEventListener('click',recClick,opts);
+        d.addEventListener('pointercancel',()=>recPointers.delete(d),opts);recAttached.set(d,controller);
+      }catch(e){recError=String(e.message||e);}
+    }
+    if(recTimer===null)recTimer=setInterval(recSync,500);
+  }
+  function recExport(){
+    const data=recData();
+    save('RDC_Engineering_Manual_Clicks',{...data,recording:recSetting(),limitations:['Только доверенные ручные нажатия и перемещения указателя между нажатием и отпусканием в 12 лекциях курса 9662.','DOM доступен только в iframe того же origin; состояние после клика может отсутствовать при немедленной навигации.','Не записываются введённые значения, пароли, HTML целиком или события клавиатуры.']});
+  }
+  function recSetup(){
+    if(!(coursePage||lectureView||lecturePlayer))return;
+    recToggle=button('● Включить запись кликов',()=>{
+      try{
+        if(recSetting())localStorage.removeItem(recSettingKey);
+        else localStorage.setItem(recSettingKey,JSON.stringify({courseId:'9662',session:crypto.randomUUID(),startedAt:iso(),until:Date.now()+recDuration}));
+        recError='';recSync();
+      }catch(e){recError=String(e.message||e);recRefreshUI();}
+    });
+    button('Скачать запись кликов',recExport);
+    button('Очистить запись кликов',()=>{
+      try{localStorage.removeItem(recDataKey);recError='';recRefreshUI();}catch(e){recError=String(e.message||e);recRefreshUI();}
+    });
+    recCount=document.createElement('div');recCount.style.cssText='width:100%;font-size:12px;opacity:.9';controls.append(recCount);
+    window.addEventListener('storage',e=>{if(e.key===recSettingKey||e.key===null)recSync();else if(e.key===recDataKey)recRefreshUI();});
+    window.addEventListener('pagehide',recDetach);
+    window.addEventListener('pageshow',recSync);
+    recSync();
+  }
+
   function downloadLogs(){
     const r=getRun();
-    save('RDC_Engineering_Debug',{schema:'rdc-eng-debug-v1',courseId:'9662',page:{path:p,title:norm(document.querySelector('#scorm_toc_title')?.textContent||document.title).slice(0,250),ready:document.readyState,frames:frameReport()},run:r?{state:r.state,activeId:r.activeId,deadline:r.deadline,heartbeat:r.heartbeat,completed:ids.filter(i=>resultOf(r,i)).length}:null,logFailure,events:read(logKey)||[]});
+    save('RDC_Engineering_Debug',{schema:'rdc-eng-debug-v1',courseId:'9662',page:{path:p,title:norm(document.querySelector('#scorm_toc_title')?.textContent||document.title).slice(0,250),ready:document.readyState,frames:frameReport()},run:r?{state:r.state,activeId:r.activeId,deadline:r.deadline,heartbeat:r.heartbeat,completed:ids.filter(i=>resultOf(r,i)).length}:null,logFailure,events:read(logKey)||[],manualRecording:recSetting(),manualClicks:recData(),manualRecordingError:recError});
     status.textContent='Диагностический журнал скачан.';
   }
   log('page_initialized',{coursePage,lectureView,lecturePlayer,playerTitle:norm(document.querySelector('#scorm_toc_title')?.textContent).slice(0,200),retry,frames:frameReport()});
@@ -4201,6 +4434,7 @@ const RDCReviewAudit=(()=>{
     if(getSurveyIntent()?.stage==='form')submitSurveyPreset();
   }
   document.body.append(panel);
+  recSetup();
 })();
 
 
@@ -4325,7 +4559,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.35',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.36',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
