@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.6
+// @version      1.5.7
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.5', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.7', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -257,11 +257,11 @@ const RDCReviewAudit=(()=>{
   const norm=s=>String(s??'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
   const panel=document.createElement('div');panel.id='rdc-quiz';
   panel.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483640;background:#fff;color:#222;border:1px solid #aaa;border-radius:8px;box-shadow:0 2px 12px #0003;padding:10px;width:min(330px,90vw);font:13px Arial,sans-serif';
-  const title=document.createElement('strong');title.textContent='Rosdistant Collector 1.5.5 — тест';panel.append(title);
+  const title=document.createElement('strong');title.textContent='Rosdistant Collector 1.5.7 — тест';panel.append(title);
   const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:8px 0';panel.append(controls);
   const button=label=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';controls.append(b);return b;};
   const collect=button('Собрать тест'), load=button('Импорт ответов'), stop=button('Стоп');
-  if(review&&!batch){const errors=button('Скачать ошибки теста');errors.onclick=async()=>{errors.disabled=true;try{const u=new URL(location.href);u.searchParams.set('showall','1');const res=await fetch(u.href,{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!res.ok)throw Error('HTTP '+res.status);const actual=new URL(res.url);if(actual.origin!==here.origin||actual.pathname!==here.pathname||actual.searchParams.get('attempt')!==attempt)throw Error('Адрес просмотра изменился');const data=RDCReviewAudit.review(new DOMParser().parseFromString(await res.text(),'text/html'),actual.href);RDCReviewAudit.download('Rosdistant_Quiz_Review',{schema:'rdc-quiz-review-v1',version:'1.5.5',...data});msg('Просмотрено вопросов: '+data.questions.length+'; неверных/неполных: '+data.errors.length+(data.coverage.complete===false?' — частичный отчёт':'')+'.');}catch(e){const data=RDCReviewAudit.review(document,here.href);RDCReviewAudit.download('Rosdistant_Quiz_Review_Partial',{schema:'rdc-quiz-review-v1',version:'1.5.5',...data,partial:true,readError:String(e.message||e)});msg('Частичный отчёт текущей страницы: '+String(e.message||e));}finally{errors.disabled=false;}};}
+  if(review&&!batch){const errors=button('Скачать ошибки теста');errors.onclick=async()=>{errors.disabled=true;try{const u=new URL(location.href);u.searchParams.set('showall','1');const res=await fetch(u.href,{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!res.ok)throw Error('HTTP '+res.status);const actual=new URL(res.url);if(actual.origin!==here.origin||actual.pathname!==here.pathname||actual.searchParams.get('attempt')!==attempt)throw Error('Адрес просмотра изменился');const data=RDCReviewAudit.review(new DOMParser().parseFromString(await res.text(),'text/html'),actual.href);RDCReviewAudit.download('Rosdistant_Quiz_Review',{schema:'rdc-quiz-review-v1',version:'1.5.7',...data});msg('Просмотрено вопросов: '+data.questions.length+'; неверных/неполных: '+data.errors.length+(data.coverage.complete===false?' — частичный отчёт':'')+'.');}catch(e){const data=RDCReviewAudit.review(document,here.href);RDCReviewAudit.download('Rosdistant_Quiz_Review_Partial',{schema:'rdc-quiz-review-v1',version:'1.5.7',...data,partial:true,readError:String(e.message||e)});msg('Частичный отчёт текущей страницы: '+String(e.message||e));}finally{errors.disabled=false;}};}
   const status=document.createElement('div');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto';panel.append(status);
   const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;panel.append(file);
   if(!batch)document.body.append(panel);
@@ -422,7 +422,7 @@ const RDCReviewAudit=(()=>{
       const navCount=new Set(Array.from(initialDoc.querySelectorAll('a.qnbutton,[id^="quiznavbutton"]')).map(e=>e.id||norm(e.textContent)).filter(Boolean)).size;
       const partial=cancelled||!!batch?.cancelled?.()||errors.length>0||done.size<queue.size||(navCount>qs.length)||!qs.length;
       const answerTemplate={schema,attempt,questions:qs.filter(q=>!q.informational&&!q.unsupported.length).map(q=>({id:q.id,page:q.page,prompt:q.prompt,fields:q.fields.map(f=>({key:f.key,value:null}))}))};
-      const payload={schema:'rdc-quiz-export-v1',version:'1.5.5',attempt,mode:review?'review':'attempt',
+      const payload={schema:'rdc-quiz-export-v1',version:'1.5.7',attempt,mode:review?'review':'attempt',
         title:norm(initialDoc.querySelector('h1')?.textContent||initialDoc.title),capturedAt:new Date().toISOString(),pagesDiscovered:expected,
         pagesRead:Array.from(done).filter(p=>!errors.some(e=>e.page===p)),navigationQuestionCount:navCount||null,partial,errors,questions:qs,answerTemplate,
         instructions:'Заполните answerTemplate.fields.value: radio/select — точный текст варианта, checkbox — true/false, text — строка. Не меняйте attempt/id/page/prompt/key. Сохраните только answerTemplate отдельным JSON. Неподдерживаемые вопросы заполняются вручную.'};
@@ -889,7 +889,7 @@ const RDCReviewAudit=(()=>{
         for(const b of boxes.values())b.disabled=false;
         updateSelection();
         for(const x of results)if(x.state==='pending')x.state='not_processed';
-        last={schema:'rdc-all-quiz-run-v1',version:'1.5.5',runId,finishedAt:new Date().toISOString(),stopped,results};
+        last={schema:'rdc-all-quiz-run-v1',version:'1.5.7',runId,finishedAt:new Date().toISOString(),stopped,results};
         const ok=results.filter(x=>['submitted','already_submitted'].includes(x.state)).length;
         const fail=results.find(x=>['error','stopped'].includes(x.state));
         tell('Завершение подтверждено сайтом: '+ok+'/'+targets.length+'\n'+(fail?'Очередь остановлена: '+fail.message:'Очередь завершена.')+'\nОтчёт скачивается автоматически.');download();
@@ -992,10 +992,10 @@ const RDCReviewAudit=(()=>{
       }finally{
         cancelTask=null;channel.close();busy=false;stop.disabled=true;load.disabled=false;
         for(const b of boxes.values())b.disabled=false;run.disabled=false;
-        const manifest={schema:'rdc-all-quiz-archive-v1',version:'1.5.5',capturedAt:new Date().toISOString(),sourceAudit:audit,stopped,inventory:snapshot,files:reports.map(x=>({...x,file:'courses/'+x.courseId+'/'+x.file})),summary:{selected:targets.length,collected:reports.filter(x=>!x.partial).length,partial:reports.filter(x=>x.partial).length,questions:reports.reduce((n,x)=>n+x.questions,0)}};
+        const manifest={schema:'rdc-all-quiz-archive-v1',version:'1.5.7',capturedAt:new Date().toISOString(),sourceAudit:audit,stopped,inventory:snapshot,files:reports.map(x=>({...x,file:'courses/'+x.courseId+'/'+x.file})),summary:{selected:targets.length,collected:reports.filter(x=>!x.partial).length,partial:reports.filter(x=>x.partial).length,questions:reports.reduce((n,x)=>n+x.questions,0)}};
         for(const id of new Set(snapshot.map(x=>x.courseId))){
           const inv=snapshot.filter(x=>x.courseId===id),files=reports.filter(x=>x.courseId===id).map(({courseId,...x})=>x);
-          entries.push({path:'courses/'+id+'/report.json',bytes:encoder.encode(JSON.stringify({schema:'rdc-course-quiz-archive-v1',version:'1.5.5',courseId:id,capturedAt:manifest.capturedAt,stopped,inventory:inv,files},null,2))});
+          entries.push({path:'courses/'+id+'/report.json',bytes:encoder.encode(JSON.stringify({schema:'rdc-course-quiz-archive-v1',version:'1.5.7',courseId:id,capturedAt:manifest.capturedAt,stopped,inventory:inv,files},null,2))});
         }
         entries.push({path:'report.json',bytes:encoder.encode(JSON.stringify(manifest,null,2))});
         lastBlob=new Blob(zipParts(entries),{type:'application/zip'});save.disabled=false;
@@ -1013,7 +1013,7 @@ const RDCReviewAudit=(()=>{
     const root=document.querySelector('#region-main,[role="main"],main')||document.body;
     const panel=document.createElement('section');panel.id='rdc-course-quiz';
     panel.style.cssText='position:fixed;left:12px;bottom:12px;z-index:2147483640;width:min(385px,90vw);max-height:70vh;overflow:auto;background:white;color:#222;border:1px solid #aaa;border-radius:8px;box-shadow:0 2px 12px #0003;padding:10px;font:13px Arial,sans-serif';
-    const title=document.createElement('strong');title.textContent='Тесты дисциплины — Collector 1.5.5';panel.append(title);
+    const title=document.createElement('strong');title.textContent='Тесты дисциплины — Collector 1.5.7';panel.append(title);
     const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:6px 0';panel.append(bar);
     function btn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.onclick=fn;bar.append(b);return b;}
     const stat=document.createElement('div');stat.style.cssText='white-space:pre-wrap;margin:6px 0';panel.append(stat);
@@ -1149,7 +1149,7 @@ const RDCReviewAudit=(()=>{
         }
       }finally{
         abortArchive=null;busy=false;stop.disabled=true;scan.disabled=false;
-        lastArchive=null;last={schema:'rdc-course-answer-run-v1',version:'1.5.5',courseId:course,results,stopped};
+        lastArchive=null;last={schema:'rdc-course-answer-run-v1',version:'1.5.7',courseId:course,results,stopped};
         exportBtn.textContent='Скачать отчёт';exportBtn.disabled=false;render();
         tell('Отправлено и подтверждено сайтом: '+results.filter(x=>x.state==='submitted').length+' из '+targets.length+'.\n'+(stopped?'Очередь остановлена: '+(results[results.length-1]?.message||''):'Очередь завершена. Рабочая вкладка оставлена на последнем результате.'));
       }
@@ -1332,7 +1332,7 @@ const RDCReviewAudit=(()=>{
         }
       }finally{
         abortArchive=null;channel.close();busy=false;scan.disabled=false;stop.disabled=true;exportBtn.disabled=false;cache();render();
-        lastArchive={reports,manifest:{schema:'rdc-course-quiz-archive-v1',version:'1.5.5',courseId:course,capturedAt:new Date().toISOString(),stopped,inventory:items,files:reports.map(({quizId,report})=>({quizId,attempt:report.attempt,file:'quizzes/Quiz_'+quizId+'_Attempt_'+report.attempt+'.json',questions:report.questions.length,partial:report.partial}))}};
+        lastArchive={reports,manifest:{schema:'rdc-course-quiz-archive-v1',version:'1.5.7',courseId:course,capturedAt:new Date().toISOString(),stopped,inventory:items,files:reports.map(({quizId,report})=>({quizId,attempt:report.attempt,file:'quizzes/Quiz_'+quizId+'_Attempt_'+report.attempt+'.json',questions:report.questions.length,partial:report.partial}))}};
         exportBtn.textContent='Скачать ZIP повторно';
         tell('Сбор завершён.\nТестов с максимальным баллом: '+items.filter(i=>i.state==='complete').length+'\nВыгружено: '+reports.length+' из '+targets.length+'\nПропущено/ошибок: '+(targets.length-reports.length)+'\nZIP скачивается автоматически.');
         downloadArchive(lastArchive);
@@ -1365,7 +1365,7 @@ const RDCReviewAudit=(()=>{
         }
       }finally{
         busy=false;scan.disabled=false;stop.disabled=true;exportBtn.disabled=false;cache();render();
-        last={schema:'rdc-course-quiz-export-v1',version:'1.5.5',courseId:course,capturedAt:new Date().toISOString(),stopped,inventory:items,quizzes:reports};
+        last={schema:'rdc-course-quiz-export-v1',version:'1.5.7',courseId:course,capturedAt:new Date().toISOString(),stopped,inventory:items,quizzes:reports};
         tell('Тестов найдено: '+items.length+'\nМаксимальный балл: '+items.filter(i=>i.state==='complete').length+'\nВыгружено попыток: '+reports.length+'\nТребуют проверки: '+items.filter(i=>i.state!=='complete'&&i.state!=='collected').length+'\nJSON скачивается автоматически.');
         download(last);
       }
@@ -1491,7 +1491,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.5';
+  const ORIGIN = location.origin, VERSION = '1.5.7';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -1743,7 +1743,7 @@ const RDCReviewAudit=(()=>{
   }
   const panel=document.createElement('div'); panel.id='rdc-panel';
   panel.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;width:310px;max-width:90vw;background:#142236;color:#fff;border:1px solid #53677e;border-radius:12px;padding:14px;box-shadow:0 6px 24px #0005;font:14px/1.45 Arial,sans-serif;';
-  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.5.5</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
+  panel.innerHTML='<div style="font-weight:700;font-size:16px;margin-bottom:8px">Росдистант — выгрузка v1.5.7</div><div id="rdc-status" style="white-space:pre-wrap;margin:8px 0">Готово к сбору данных</div><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-deep" checked> Читать условия заданий и оценки</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-files" checked> Скачать документы в ZIP</label><label style="display:block;margin-bottom:10px;color:#dce7f3"><input type="checkbox" id="rdc-extended" checked> Учебники, объявления, SCORM и словари</label><label style="display:block;color:#dce7f3"><input type="checkbox" id="rdc-delta"> Только новые документы (по report.json)</label><input id="rdc-prior" type="file" accept=".json,application/json" style="width:100%;margin:4px 0 8px;color:#dce7f3"><div id="rdc-prior-msg" style="font-size:11px;color:#c3d2e0">Для выборочного сбора выбери report.json из прошлого ZIP.</div><label style="display:block;margin:6px 0 10px;color:#dce7f3"><input type="checkbox" id="rdc-video"> Видео в отдельный ZIP (необязательно)</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="rdc-start">Собрать</button><button id="rdc-stop" disabled>Стоп</button><button id="rdc-save" disabled>Скачать отчёт</button><button id="rdc-media" disabled>Скачать видео ZIP</button></div><div style="font-size:11px;color:#c3d2e0;margin-top:8px">Без отправки работ и запуска тестов. Сайт может учитывать просмотры. Данные остаются у тебя.</div>';
   // Panel is attached only in the main collector mode.
   for(const b of panel.querySelectorAll('button')) b.style.cssText='cursor:pointer;border:0;border-radius:6px;padding:7px 10px;background:#dce7f3;color:#142236;font:600 12px Arial;';
   const $=id=>panel.querySelector('#rdc-'+id), status=t=>{$('status').textContent=t;};
@@ -2115,7 +2115,7 @@ const RDCReviewAudit=(()=>{
     async function runAudit(){
       if(abort)return;abort=new AbortController();const signal=abort.signal;requests=0;runBtn.disabled=true;stopBtn.disabled=false;saveBtn.disabled=true;results.replaceChildren();
       const list=courses().map(c=>({id:c.id,name:c.name,url:c.url,dashboardText:c.dashboardText,items:[],scanned:false}));
-      last={schema:'rdc-all-debts-v1',version:'1.5.5',source:ORIGIN+'/my/study/',capturedAt:new Date().toISOString(),courses:list,errors:[],complete:false,limitations:['Только обнаруженные на странице курсы. Неотображаемые курсы могут отсутствовать.','Неполный балл не равнозначен задолженности. Неизвестные состояния не считаются выполненными.']};
+      last={schema:'rdc-all-debts-v1',version:'1.5.7',source:ORIGIN+'/my/study/',capturedAt:new Date().toISOString(),courses:list,errors:[],complete:false,limitations:['Только обнаруженные на странице курсы. Неотображаемые курсы могут отсутствовать.','Неполный балл не равнозначен задолженности. Неизвестные состояния не считаются выполненными.']};
       let doneCourses=0,doneItems=0;const jobs=[];
       const issue=(url,e)=>last.errors.push({url,error:clean(e.message||e).slice(0,400)});
       try{
@@ -2541,7 +2541,7 @@ const RDCReviewAudit=(()=>{
   document.body.append(panel);
   setupDebtAudit();
   if(currentCourseId){
-    const lockedButton=document.createElement('button');lockedButton.type='button';lockedButton.textContent='Условия доступа';lockedButton.onclick=()=>{const restrictions=RDCReviewAudit.restrictions(document,location.href);RDCReviewAudit.download('Rosdistant_Course_Restrictions',{schema:'rdc-course-restrictions-v1',version:'1.5.5',courseId:currentCourseId,restrictions});status('Ограничено: '+restrictions.length+'\n'+restrictions.map(r=>r.title+' → '+r.firstSteps.map(x=>x.title).join('; ')).join('\n'));};panel.append(lockedButton);
+    const lockedButton=document.createElement('button');lockedButton.type='button';lockedButton.textContent='Условия доступа';lockedButton.onclick=()=>{const restrictions=RDCReviewAudit.restrictions(document,location.href);RDCReviewAudit.download('Rosdistant_Course_Restrictions',{schema:'rdc-course-restrictions-v1',version:'1.5.7',courseId:currentCourseId,restrictions});status('Ограничено: '+restrictions.length+'\n'+restrictions.map(r=>r.title+' → '+r.firstSteps.map(x=>x.title).join('; ')).join('\n'));};panel.append(lockedButton);
     $('start').textContent='Собрать этот курс';
     status('Открыт курс '+currentCourseId+'. Будут собраны только его задания и материалы.');
   }
@@ -2604,9 +2604,20 @@ const RDCReviewAudit=(()=>{
   const list=el('div'),status=el('div');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px';
   const finalCheck=el('input');finalCheck.type='checkbox';finalCheck.checked=true;
   const lab=el('label');lab.style.display='block';lab.append(finalCheck,document.createTextNode(' Отправить на оценивание, если сайт предлагает отдельную кнопку (без автоподтверждения деклараций)'));
-  p.append(el('strong','Пакетная сдача отчётов — 1.5.6'),el('div','8 проверенных DOCX V2 сопоставляются по SHA-256. Другие файлы требуют ручного назначения. Ничего не удаляется.'),choose,folder,pick,dir,list,lab,trial,go,stop,log,status);document.body.append(p);
+  p.append(el('strong','Пакетная сдача отчётов — 1.5.7'),el('div','8 проверенных DOCX V2 сопоставляются по SHA-256. Другие файлы требуют ручного назначения. Ничего не удаляется.'),choose,folder,pick,dir,list,lab,trial,go,stop,log,status);document.body.append(p);
   let entries=[],busy=false,reading=false,cancelled=false,worker=null,history=[];
+  const logKey='rdc-assignment-last-log-v2';
+  let events=[],runId='',activeId='',stage='',startedAt='';
+  const trace=el('pre');trace.style.cssText='max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f6;color:#17283b;padding:6px;font:12px monospace';p.append(trace);
+  function stored(){try{return JSON.parse(localStorage.getItem(logKey)||'null');}catch{return null;}}
+  function persist(){if(!runId)return;try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-assignment-run-v2',version:'1.5.7',runId,startedAt,history,events}));}catch{}}
+  function event(step,detail={}){
+    stage=step;const item={time:new Date().toISOString(),id:activeId,step,detail};events.push(item);if(events.length>1500)events.shift();
+    trace.textContent=events.slice(-20).map(x=>x.time.slice(11,23)+' '+x.id+' '+x.step+' '+JSON.stringify(x.detail)).join('\n');trace.scrollTop=trace.scrollHeight;
+    console.info('[RDC assignment]',item);persist();
+  }
   const tell=t=>{status.textContent=t;};
+  const previous=stored();if(previous?.events?.length)trace.textContent=previous.events.slice(-20).map(x=>x.time+' '+x.id+' '+x.step).join('\n');
   const delay=ms=>new Promise(r=>setTimeout(r,ms));
   const guard=()=>{if(cancelled)throw Error('Остановлено пользователем');if(!worker||worker.closed)throw Error('Рабочая вкладка закрыта');};
   async function hash(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(x=>x.toString(16).padStart(2,'0')).join('');}
@@ -2634,21 +2645,44 @@ const RDCReviewAudit=(()=>{
     finally{reading=false;controls();}
   }
   pick.onchange=()=>load([...pick.files]);dir.onchange=()=>load([...dir.files]);
-  stop.onclick=()=>{cancelled=true;tell('Остановка. Не сохраняй неполный редактор.');};
-  log.onclick=()=>{const blob=new Blob([JSON.stringify({schema:'rdc-assignment-run-v1',version:'1.5.6',history},null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='RDC_Assignment_Run_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);};
+  stop.onclick=()=>{cancelled=true;event('stop_requested');tell('Остановка. Не сохраняй неполный редактор.');};
+  log.onclick=()=>{const blob=new Blob([JSON.stringify(stored()||{schema:'rdc-assignment-run-v2',version:'1.5.7',history,events},null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='RDC_Assignment_Run_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);};
   function view(){
     guard();try{const u=new URL(worker.location.href);if(u.origin!==ORIGIN||u.pathname!==PATH)return null;const d=worker.document;if(d.readyState==='loading')return null;return {u,d,r:d.querySelector('#region-main')};}catch{return null;}
   }
-  async function wait(fn,why,ms=30000){const end=Date.now()+ms;while(Date.now()<end){guard();const v=fn();if(v)return v;await delay(200);}throw Error(why);}
+  function snapshot(){
+    try{const v=view();if(!v)return {page:'unavailable'};
+      const forms=[...v.r.querySelectorAll('form')].slice(0,20).map(f=>formInfo(f));
+      const buttons=[...v.r.querySelectorAll('.submissionaction button,.submissionaction input[type=submit],.editsubmissionform input[type=submit]')].map(e=>({label:label(e),visible:visible(e),form:formInfo(e.form)}));
+      return {id:v.u.searchParams.get('id'),action:cleanAction(v.u.searchParams.get('action')),state:submission(v.r),forms,buttons,managers:v.d.querySelectorAll('.filemanager').length,pickers:[...v.d.querySelectorAll('.file-picker')].filter(visible).length};
+    }catch{return {page:'unavailable'};}
+  }
+  async function wait(fn,why,ms=30000){
+    const t=Date.now(),end=t+ms;event('wait_start',{description:why,timeoutMs:ms});
+    while(Date.now()<end){guard();const v=fn();if(v){event('wait_ok',{description:why,elapsedMs:Date.now()-t});return v;}await delay(200);}
+    event('wait_timeout',{description:why,...snapshot()});throw Error(why);
+  }
   const visible=e=>!!e&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&!!e.getClientRects().length&&e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"]');
   const label=e=>norm(e.value||e.textContent||e.getAttribute('aria-label'));
-  function formMatches(form,id,actions){
-    if(!form)return false;
-    try{const u=new URL(form.action,ORIGIN+PATH),fid=form.querySelector('input[name="id"]')?.value||u.searchParams.get('id'),a=form.querySelector('input[name="action"]')?.value||u.searchParams.get('action');
-      return u.origin===ORIGIN&&u.pathname===PATH&&fid===id&&actions.includes(a);
-    }catch{return false;}
+  function cleanAction(value){return /^[a-z_]{1,40}$/i.test(String(value||''))?String(value):null;}
+  function formInfo(form){
+    if(!form)return null;
+    try{
+      // Named input "action" shadows the HTMLFormElement.action property.
+      const raw=form.getAttribute('action')||form.ownerDocument.URL;
+      const u=new URL(raw,form.ownerDocument.baseURI||ORIGIN+PATH);
+      const ids=[...form.querySelectorAll('input[name="id"]')].map(e=>String(e.value));
+      const acts=[...form.querySelectorAll('input[name="action"]')].map(e=>String(e.value));
+      const fid=ids.length===1?ids[0]:ids.length?null:u.searchParams.get('id');
+      const action=acts.length===1?acts[0]:acts.length?null:u.searchParams.get('action');
+      const conflicts=ids.length>1||acts.length>1||(u.searchParams.has('id')&&ids.length===1&&u.searchParams.get('id')!==fid)||(u.searchParams.has('action')&&acts.length===1&&u.searchParams.get('action')!==action);
+      return {sameOrigin:u.origin===ORIGIN,path:u.pathname,method:(form.getAttribute('method')||'get').toLowerCase(),id:/^\d+$/.test(fid||'')?fid:null,action:cleanAction(action),conflicts};
+    }catch{return null;}
   }
-  function unique(arr,msg){if(arr.length!==1)throw Error(msg+' ('+arr.length+')');return arr[0];}
+  function formMatches(form,id,actions){
+    const f=formInfo(form);return !!f&&f.sameOrigin&&f.path===PATH&&!f.conflicts&&f.id===id&&actions.includes(f.action);
+  }
+  function unique(arr,msg){if(arr.length!==1){event('selector_failed',{description:msg,count:arr.length,...snapshot()});throw Error(msg+' ('+arr.length+')');}return arr[0];}
   function attachments(r){
     const map=new Map();
     for(const a of r.querySelectorAll('.submissionstatustable a[href*="/assignsubmission_file/submission_files/"]')){
@@ -2681,31 +2715,31 @@ const RDCReviewAudit=(()=>{
   async function assertSaved(v,j){
     checkPage(v,j.target);const a=attachments(v.r);
     if(a.size!==j.files.length)throw Error('Количество сохранённых файлов не совпало: '+a.size);
-    for(const e of j.files){guard();const item=a.get(name(e.file.name));if(!item||!await verifyFile(item,e))throw Error('SHA-256 сохранённого файла не совпал: '+e.file.name);}
+    for(const e of j.files){guard();const item=a.get(name(e.file.name));if(!item||!await verifyFile(item,e))throw Error('SHA-256 сохранённого файла не совпал: '+e.file.name);event('sha256_verified',{file:e.file.name,size:e.file.size});}
   }
   async function pickerUpload(editor,e,expected){
     guard();checkPage(view(),editor.target);
     const m=editor.manager,d=editor.d,W=d.defaultView;
     await wait(()=>idle(m),'Файловый менеджер не готов');
-    const add=unique([...m.querySelectorAll('.fp-btn-add a,.fp-btn-add button')].filter(visible),'Кнопка «Добавить» не распознана');add.click();
+    const add=unique([...m.querySelectorAll('.fp-btn-add a,.fp-btn-add button')].filter(visible),'Кнопка «Добавить» не распознана');event('click_add_file',{file:e.file.name});add.click();
     const pickerId=m.id.replace(/^filemanager-/,'filepicker-');
     if(pickerId===m.id)throw Error('Не распознан ID менеджера');
     const getPicker=()=>{const x=d.getElementById(pickerId);return visible(x)?x:null;};
-    const pickRoot=await wait(getPicker,'Не открылся штатный выбор файла');
+    const pickRoot=await wait(getPicker,'Не открылся штатный выбор файла');event('picker_opened',{pickerId});
     if(!pickRoot.querySelector('input[type=file][name=repo_upload_file]')||!visible(pickRoot.querySelector('input[type=file][name=repo_upload_file]'))){
       const tab=unique([...pickRoot.querySelectorAll('.fp-repo .fp-repo-name')].filter(x=>visible(x)&&/^(загрузить файл|upload a file)$/i.test(norm(x.textContent))),'Не найдена вкладка загрузки');
-      (tab.closest('a')||tab).click();
+      event('click_upload_tab');(tab.closest('a')||tab).click();
     }
     const input=await wait(()=>{const x=getPicker()?.querySelector('input[type=file][name=repo_upload_file]');return visible(x)?x:null;},'Не появилось поле «Вложение»');
     const f=new W.File([e.file],e.file.name,{type:e.file.type,lastModified:e.file.lastModified});
-    const dt=new W.DataTransfer();dt.items.add(f);input.files=dt.files;
+    const dt=new W.DataTransfer();dt.items.add(f);input.files=dt.files;event('file_selected',{name:f.name,size:f.size});
     input.dispatchEvent(new W.Event('input',{bubbles:true}));input.dispatchEvent(new W.Event('change',{bubbles:true}));
     if(input.files.length!==1||input.files[0].name!==f.name||input.files[0].size!==f.size)throw Error('Не удалось установить выбранный файл');
     const title=getPicker()?.querySelector('input[name=title]');if(title&&title.value){title.value='';title.dispatchEvent(new W.Event('change',{bubbles:true}));}
     const upload=unique([...getPicker().querySelectorAll('button.fp-upload-btn')].filter(x=>visible(x)&&/^(загрузить этот файл|upload this file)$/i.test(label(x))),'Не распознана кнопка загрузки');
-    guard();checkPage(view(),editor.target);upload.click();
+    guard();checkPage(view(),editor.target);event('click_upload',{file:f.name});upload.click();
     await wait(()=>!getPicker()&&idle(m)&&tiles(m).has(name(f.name)),'Файл не появился после штатной загрузки. Скачай диагностику рабочей вкладки.',90000);
-    expected.add(name(f.name));const actual=tiles(m);
+    expected.add(name(f.name));const actual=tiles(m);event('file_uploaded',{file:f.name,count:actual.size});
     if(actual.size!==expected.size||[...expected].some(n=>!actual.has(n)))throw Error('В редакторе неожиданный состав файлов');
   }
   async function finish(v,j,auto){
@@ -2715,25 +2749,25 @@ const RDCReviewAudit=(()=>{
     if(!/черновик|draft|не отправлено/i.test(s))return {status:'manual',state:s,reason:'Не распознан статус после сохранения'};
     const b=[...v.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(отправить (?:ответ|задание|на оценивание|на проверку)(?: на (?:задание|оценивание|проверку))?|submit assignment)$/i.test(label(e))&&formMatches(e.form,j.target.id,['submit','submitconfirm']));
     if(b.length!==1)return {status:'manual',state:s,reason:'Отдельная кнопка отправки не распознана'};
-    guard();checkPage(view(),j.target);b[0].click();
+    guard();checkPage(view(),j.target);event('click_final_submit',{label:label(b[0]),form:formInfo(b[0].form)});b[0].click();
     // Never auto-accept declarations, checkboxes, or an unobserved confirmation form.
     const next=await wait(()=>{const x=view();if(!x||x.u.searchParams.get('id')!==j.target.id)return null;if(x.r&&submitted(submission(x.r)))return {done:x};if(x.d!==v.d&&x.r)return {manual:x};return null;},'После отправки нет подтверждения',30000);
     if(next.manual)return {status:'manual',state:s,reason:'Открылась дополнительная форма. Проверь её вручную и скачай диагностику.'};
     await assertSaved(next.done,j);return {status:'submitted',state:submission(next.done.r)};
   }
   async function uploadJob(j,auto){
-    const t=j.target;guard();worker.location.replace(t.url);
-    const initial=await summary(t);checkPage(initial,t);
+    const t=j.target;guard();event('navigate',{target:t.id,course:t.course||null});let previousDoc=null;try{previousDoc=worker.document;}catch{}worker.location.replace(t.url);
+    const initial=await wait(()=>{const v=view();return v?.d!==previousDoc&&v?.u.searchParams.get('id')===t.id&&v.r?.querySelector('.submissionstatustable')?v:null;},'Не открылась страница состояния задания');checkPage(initial,t);event('page_opened',snapshot());
     const old=attachments(initial.r),s=submission(initial.r);
     // Exact already-uploaded files may be skipped or completed; never change an existing different response.
     if(old.size){await assertSaved(initial,j);return finish(initial,j,auto);}
     if(submitted(s)||initial.r.querySelector('.submissionstatussubmitted,.submissionstatusgraded')||!/(ни одной попытки|no attempt|no submission|вы пока не предоставили)/i.test(s))throw Error('Состояние не позволяет безопасно создать новый ответ: '+s);
     const edit=unique([...initial.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(добавить ответ(?: на задание)?|add submission)$/i.test(label(e))&&formMatches(e.form,t.id,['editsubmission'])),'Не найдена однозначная кнопка добавления ответа');
-    guard();edit.click();
-    const editor=await wait(()=>{const v=view();if(!v||v.u.searchParams.get('id')!==t.id)return null;const forms=[...v.d.querySelectorAll('.editsubmissionform form')].filter(f=>formMatches(f,t.id,['savesubmission'])&&f.method.toLowerCase()==='post');if(forms.length!==1)return null;const managers=[...forms[0].querySelectorAll('.filemanager')].filter(visible);return managers.length===1?{...v,form:forms[0],manager:managers[0],target:t}:null;},'Не распознан редактор Moodle');
-    checkPage(editor,t);await wait(()=>idle(editor.manager),'Файловый менеджер не готов');if(tiles(editor.manager).size||!editor.manager.classList.contains('fm-nofiles'))throw Error('Редактор не пуст; ничего не изменено');
+    guard();event('click_add_answer',{label:label(edit),form:formInfo(edit.form)});edit.click();
+    const editor=await wait(()=>{const v=view();if(!v||v.u.searchParams.get('id')!==t.id)return null;const forms=[...v.d.querySelectorAll('.editsubmissionform form')].filter(f=>formMatches(f,t.id,['savesubmission'])&&formInfo(f)?.method==='post');if(forms.length!==1)return null;const managers=[...forms[0].querySelectorAll('.filemanager')].filter(visible);return managers.length===1?{...v,form:forms[0],manager:managers[0],target:t}:null;},'Не распознан редактор Moodle');
+    checkPage(editor,t);event('editor_opened',snapshot());await wait(()=>idle(editor.manager),'Файловый менеджер не готов');if(tiles(editor.manager).size||!editor.manager.classList.contains('fm-nofiles'))throw Error('Редактор не пуст; ничего не изменено');
     const restriction=norm(editor.manager.querySelector('.fp-restrictions')?.textContent);
-    const max=restriction.match(/максимальное количество прикрепленных файлов:\s*(\d+)/i);
+    event('limits',{text:restriction});const max=restriction.match(/максимальное количество прикрепленных файлов:\s*(\d+)/i);
     if(!max||j.files.length>Number(max[1]))throw Error('Лимит вложений не подтверждён: '+restriction);
     const sz=restriction.match(/максимальный размер новых файлов:\s*([\d.,]+)\s*(мбайт|кбайт|гбайт|байт|mb|kb|gb|bytes)/i);
     if(!sz)throw Error('Лимит размера не подтверждён: '+restriction);
@@ -2742,8 +2776,8 @@ const RDCReviewAudit=(()=>{
     const expected=new Set();for(const e of j.files){tell('Загрузка: '+t.label+'\n'+e.file.name);await pickerUpload(editor,e,expected);}
     await wait(()=>idle(editor.manager),'Менеджер занят');if(tiles(editor.manager).size!==j.files.length||j.files.some(e=>!tiles(editor.manager).has(name(e.file.name))))throw Error('Неполный набор — сохранение отменено');
     const save=unique([...editor.form.querySelectorAll('input#id_submitbutton[name=submitbutton],button#id_submitbutton[name=submitbutton]')].filter(e=>visible(e)&&/^(сохранить|сохранить изменения|save changes)$/i.test(label(e))),'Кнопка сохранения не распознана');
-    guard();checkPage(view(),t);save.click();
-    const after=await summary(t);return finish(after,j,auto);
+    guard();checkPage(view(),t);event('click_save',{count:j.files.length,form:formInfo(editor.form)});save.click();
+    const after=await summary(t);event('saved_page',snapshot());return finish(after,j,auto);
   }
   function group(){
     const map=new Map(),used=new Set();
@@ -2757,14 +2791,14 @@ const RDCReviewAudit=(()=>{
     const auto=finalCheck.checked;
     if(!confirm(jobs.map(j=>j.target.label+' ['+j.target.id+']\n'+j.files.map(e=>'  '+e.file.name).join('\n')).join('\n\n')+'\n\n'+(auto?'Загрузить, сохранить и при возможности отправить на оценивание?':'Только загрузить и сохранить?')+'\nСуществующие другие файлы не будут заменены.'))return;
     if(!worker||worker.closed)worker=window.open('about:blank','_blank');if(!worker){tell('Разреши всплывающие окна.');return;}
-    busy=true;cancelled=false;controls();let success=0;
+    busy=true;cancelled=false;controls();let success=0;runId=crypto.randomUUID();startedAt=new Date().toISOString();history=[];events=[];activeId='';event('queue_start',{jobs:jobs.map(j=>({id:j.target.id,count:j.files.length})),auto});
     try{
-      for(const j of jobs){guard();tell('Задание '+(success+1)+'/'+jobs.length+': '+j.target.label);const record={id:j.target.id,files:j.files.map(e=>({name:e.file.name,size:e.file.size,sha256:e.digest})),at:new Date().toISOString(),status:'running'};history.push(record);
-        try{Object.assign(record,await uploadJob(j,auto));if(record.status==='manual')throw Error(record.reason);success++;}catch(e){record.error=String(e.message||e);if(record.status==='running')record.status='error';throw e;}
+      for(const j of jobs){guard();activeId=j.target.id;event('job_start',{label:j.target.label});tell('Задание '+(success+1)+'/'+jobs.length+': '+j.target.label);const record={id:j.target.id,files:j.files.map(e=>({name:e.file.name,size:e.file.size,sha256:e.digest})),at:new Date().toISOString(),status:'running'};history.push(record);
+        try{Object.assign(record,await uploadJob(j,auto));event('job_result',{status:record.status,state:record.state});if(record.status==='manual')throw Error(record.reason);success++;}catch(e){record.error=String(e.message||e);if(record.status==='running')record.status='error';event('job_error',{message:record.error,failedStage:stage,...snapshot()});throw e;}
       }
       tell('Готово: '+success+'/'+jobs.length+' заданий.\n'+history.map(h=>h.id+': '+h.status+(h.state?' — '+h.state:'')).join('\n')+'\nСкачай журнал.');
     }catch(e){tell('Остановка после '+success+'/'+jobs.length+': '+String(e.message||e)+'\nРабочая вкладка открыта. Проверь её; не сохраняй неполный ответ. Скачай журнал и диагностику.');}
-    finally{busy=false;controls();}
+    finally{event('queue_end',{success,total:jobs.length,cancelled});busy=false;controls();}
   }
   trial.onclick=()=>run(true);go.onclick=()=>run(false);controls();tell('Выбери папку с восемью отчётами V2 или отдельные файлы.');
 })();
