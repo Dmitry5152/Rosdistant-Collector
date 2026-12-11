@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.37
+// @version      1.5.38
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.37', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.38', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.37';
+  const ORIGIN = location.origin, VERSION = '1.5.38';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.37',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.38',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -4520,8 +4520,66 @@ const RDCReviewAudit=(()=>{
     button('Автоотправка 4/4/4/Да',submitSurveyPreset,body);
     if(getSurveyIntent()?.stage==='form')submitSurveyPreset();
   }
+  function compactLecturePanel(){
+    if(!(coursePage||lectureView||lecturePlayer))return;
+    const buttons=Array.from(controls.children).filter(e=>e.tagName==='BUTTON');
+    const original=new Map(buttons.map(b=>[b.textContent,b]));
+    const moved=new Set();
+    function take(label,where,short){
+      const b=original.get(label);if(!b||moved.has(b))return;
+      moved.add(b);if(short){b.title=b.textContent;b.textContent=short;}where.append(b);
+    }
+    function group(name){
+      const d=document.createElement('details'),h=document.createElement('summary'),box=document.createElement('div');
+      d.style.cssText='width:100%;border-top:1px solid #53677e;padding:5px 0 0;margin-top:3px;box-sizing:border-box';
+      h.textContent=name;h.style.cssText='cursor:pointer;user-select:none;font-weight:600;padding:3px 0';
+      box.style.cssText='display:flex;flex-wrap:wrap;gap:5px;padding:5px 0 2px';
+      d.append(h,box);return {d,box};
+    }
+    const primary=document.createElement('div');
+    primary.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:5px';
+    if(coursePage){
+      take('Учебная очередь с ответами',primary,'▶ Пройти лекции');
+      take('Стоп пакетного сбора',primary,'■ Стоп');
+      take('Импорт JSON ответов лекций',primary,'Импорт ответов');
+      take('Обновить баллы',primary,'Обновить баллы');
+    }else if(lecturePlayer){
+      take('Проставить ответы текущей лекции',primary,'Проставить ответы');
+      take('Завершить лекцию: Продолжить → Содержание',primary,'Завершить лекцию');
+      take('Показать ключ текущей лекции',primary,'Показать ответы');
+      take('Закрыть плеер',primary,'Закрыть плеер');
+    }else{
+      take('К списку лекций',primary);
+    }
+    const diagnostics=group('Диагностика и запись');
+    take('Скачать лог лекций',diagnostics.box,'Скачать лог');
+    if(recToggle){moved.add(recToggle);diagnostics.box.append(recToggle);}
+    take('Скачать запись кликов',diagnostics.box);
+    take('Очистить запись кликов',diagnostics.box);
+    if(recCount)diagnostics.box.append(recCount);
+    const materials=group('Сбор и экспорт материалов');
+    for(const label of ['Собрать все 12 лекций','Продолжить пакетный сбор','Скачать архив лекций ZIP','Скачать все материалы','Скачать видимый материал','Сбор текущей лекции','Скачать отчёт'])take(label,materials.box);
+    const extra=group('Другие режимы');
+    for(const label of ['Следующая лекция','Очередь прохождения','Продолжить очередь','Стоп очереди','Привязать текущий плеер'])take(label,extra.box);
+    const questionnaires=group('Анкета');
+    take('Анкета',questionnaires.box,'Открыть анкету');
+    take('Анкета: 4/4/4/Да — отправить',questionnaires.box);
+    // Keep unforeseen controls accessible instead of dropping functionality.
+    for(const b of buttons)if(!moved.has(b))extra.box.append(b);
+    controls.replaceChildren(primary,...[diagnostics,materials,extra,questionnaires].filter(g=>g.box.childNodes.length).map(g=>g.d));
+    if(coursePage){
+      const list=group('Список лекций и баллы');
+      body.before(list.d);list.box.style.display='block';list.box.append(body);body.style.marginTop='0';
+    }
+    if(recSetting())diagnostics.d.open=true;
+    window.addEventListener('storage',e=>{if(e.key===recSettingKey&&recSetting())diagnostics.d.open=true;});
+    panel.style.width='310px';panel.style.maxHeight='60vh';panel.style.padding='9px';
+    primary.querySelectorAll('button').forEach(b=>{b.style.minWidth='0';b.style.whiteSpace='normal';b.style.margin='0';});
+    title.textContent='Лекции — программная инженерия';
+  }
   document.body.append(panel);
   recSetup();
+  compactLecturePanel();
 })();
 
 
@@ -4646,7 +4704,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.37',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.38',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
