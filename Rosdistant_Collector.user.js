@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.34
+// @version      1.5.35
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.34', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.35', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.34';
+  const ORIGIN = location.origin, VERSION = '1.5.35';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.34',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.35',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3462,6 +3462,10 @@ const RDCReviewAudit=(()=>{
     const nodes=exactNodes(root,option);
     if(nodes.length!==1)throw Error('Неоднозначный текст варианта: '+option.slice(0,100));
     const leaf=nodes[0],chain=[];
+    // v1.5.34 trace: P → ce-checkbox__text → DIV → ce-checkbox → checkbox-wrapper.
+    // The wrapper has no click handler in this widget; target the actual custom checkbox.
+    const ce=leaf.closest('.ce-checkbox,.ce-radio');
+    if(ce&&root.contains(ce)&&shown(ce)&&usable(ce)&&keyText(elText(ce))===k)return {node:ce,click:ce,kind:'ce-checkbox'};
     for(let n=leaf,i=0;n&&n!==root&&i<7;n=n.parentElement,i++){
       if(keyText(elText(n))!==k)break;
       if(usable(n)&&shown(n))chain.push(n);
@@ -3476,6 +3480,15 @@ const RDCReviewAudit=(()=>{
     if(!semantic.length&&!ptr)throw Error('Нет распознаваемого интерактивного элемента варианта');
     return {node:row,click:semantic.at(-1)||ptr,kind:'custom'};
   }
+  function choiceSignature(item){
+    const e=item.node,w=e.ownerDocument.defaultView;
+    const nodes=[e,...e.querySelectorAll('svg,use,path,rect,circle,polyline,polygon,line,[aria-checked],[aria-selected],.ce-checkbox__icon,.ce-radio__icon')].slice(0,40);
+    return JSON.stringify(nodes.map(n=>{
+      const st=w.getComputedStyle(n);
+      const attrs=['class','aria-checked','aria-selected','aria-pressed','data-state','href','xlink:href','d','points','fill','stroke','opacity','visibility','display'].map(k=>[k,String(n.getAttribute(k)||'').slice(0,500)]);
+      return [n.tagName,attrs,st.display,st.visibility,st.opacity,st.fill,st.stroke,st.backgroundColor,st.borderColor];
+    }));
+  }
   function visualState(item){
     const e=item.node;
     if(e.matches('input[type="radio"],input[type="checkbox"]'))return !!e.checked;
@@ -3487,6 +3500,15 @@ const RDCReviewAudit=(()=>{
       }
     }
     const tokens=group.flatMap(n=>Array.from(n.classList||[]));
+    if(item.kind==='ce-checkbox'){
+      const state=e.getAttribute('data-state');
+      if(['checked','selected','on'].includes(state))return true;
+      if(['unchecked','unselected','off'].includes(state))return false;
+      const markers=[e,...e.querySelectorAll('svg,use,[data-state]')].flatMap(n=>[n.getAttribute('class'),n.getAttribute('href'),n.getAttribute('xlink:href'),n.getAttribute('data-state')]).filter(Boolean);
+      if(markers.some(t=>/(?:^|[-_:#])(?:unchecked|unselected|not-checked|not-selected|checkbox-empty|checkbox-off)(?:$|[-_\s])/i.test(t)))return false;
+      if(markers.some(t=>/(?:^|[-_:#])(?:checked|selected|checkbox-check|checkbox-on)(?:$|[-_\s])/i.test(t)))return true;
+      if(Array.from(e.classList).some(t=>/^(?:ce-checkbox|ce-radio)--(?:active|on|checked|selected)$/.test(t)))return true;
+    }
     if(tokens.some(t=>/(?:^|[-_])(?:unchecked|unselected|not-selected|not-checked)(?:$|[-_])/i.test(t)))return false;
     if(tokens.some(t=>/(?:^|[-_])(?:checked|selected|ischecked|isselected)(?:$|[-_])/i.test(t)))return true;
     return null;
@@ -3501,7 +3523,7 @@ const RDCReviewAudit=(()=>{
   }
   const shortWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   let filling=false;
-  async function fillVisibleKey(lectureId,{automatic=false,token=null}={}){
+  async function fillVisibleKey(lectureId,{automatic=false,token=null,freshStart=false}={}){
     if(filling)return;
     const a=loadKey()?.items.find(x=>String(x.id)===lectureId);
     if(!a){status.textContent='Импортируй JSON ответов лекций.';return;}
@@ -3515,29 +3537,44 @@ const RDCReviewAudit=(()=>{
         sessionStorage.setItem(attemptKey,'1');
       }
       if(a.type==='multiple_choice'){
-        const rows=a.options.map(t=>({...getChoice(scope.root,t),text:t,want:a.selected.some(x=>keyText(x)===keyText(t))}));
-        if(new Set(rows.map(x=>x.node)).size!==rows.length)throw Error('Варианты не имеют уникальных элементов');
-        const readAll=()=>rows.map(x=>visualState(x));
-        log('answer_choice_resolved',{id:lectureId,rows:rows.map(x=>({text:x.text,want:x.want,...describeOption(x)}))});
-        const initial=readAll();
-        // Clear an explicitly selected unwanted option only when its checkbox state is known.
-        for(const row of rows.filter(x=>!x.want&&visualState(x)===true)){
-          if(row.node.matches('input[type="radio"],[role="radio"]'))continue;
-          guard();if(!usable(row.click))throw Error('Вариант стал недоступен');row.click.click();changed++;await shortWait(180);
-        }
-        for(const row of rows.filter(x=>x.want)){
-          guard();const state=visualState(row);
-          if(state===true)continue;
+        const resolve=()=>{
+          scope=answerScope(a);
+          const items=a.options.map(t=>({...getChoice(scope.root,t),text:t,want:a.selected.some(x=>keyText(x)===keyText(t))}));
+          if(new Set(items.map(x=>x.node)).size!==items.length)throw Error('Варианты не имеют уникальных элементов');
+          return items;
+        };
+        let rows=resolve();
+        const initial=rows.map(visualState),before=rows.map(choiceSignature);
+        log('answer_choice_resolved',{id:lectureId,rows:rows.map(x=>({text:x.text,want:x.want,...describeOption(x)})),freshStart,signatures:before});
+        // Only a freshly opened, uniform unchecked-looking widget can be verified by
+        // change from its common baseline. Unknown resumed states need manual review.
+        const uniformFresh=freshStart&&rows.every(x=>x.kind==='ce-checkbox')&&initial.every(v=>v===null||v===false)&&new Set(before).size===1;
+        const explicitlyReadable=initial.every(v=>v!==null);
+        const positiveMarker=initial.some(v=>v===true)&&rows.every(x=>x.kind==='ce-checkbox');
+        if(!uniformFresh&&!explicitlyReadable&&!positiveMarker)throw Error('Состояние уже открытых флажков не распознано; открой самопроверку заново или проверь вручную');
+        for(let i=0;i<rows.length;i++){
+          guard();rows=resolve();const row=rows[i],state=visualState(row),sig=choiceSignature(row);
+          const current=state!==null?state:(uniformFresh?sig!==before[i]:positiveMarker?false:null);
+          if(current===null)throw Error('Неизвестное состояние варианта');
+          if(current===row.want)continue;
+          if(!row.want&&row.node.matches('input[type="radio"],[role="radio"]'))continue;
           if(!usable(row.click))throw Error('Вариант стал недоступен');
-          row.click.scrollIntoView({block:'center',behavior:'instant'});row.click.click();changed++;await shortWait(220);
+          row.click.scrollIntoView({block:'center',behavior:'instant'});
+          row.click.click();changed++;
+          await shortWait(400);
+          rows=resolve();
+          log('answer_choice_clicked',{id:lectureId,index:i,want:row.want,kind:row.kind,before:sig,after:choiceSignature(rows[i]),state:visualState(rows[i])});
         }
-        const after=readAll(),selectedKnown=after.some(v=>v===true);
-        // Some custom widgets expose a positive selected class only. Infer false for its siblings only
-        // when they have the same recognizable custom markup and the selected items are explicit.
-        const kinds=new Set(rows.map(x=>x.kind));
-        const inferFalse=selectedKnown&&kinds.size===1&&kinds.has('custom')&&rows.filter(x=>x.want).every(x=>visualState(x)===true);
-        const verified=rows.every((x,i)=>after[i]===x.want||(!x.want&&after[i]===null&&inferFalse));
-        log('answer_choice_result',{id:lectureId,initial,after,changed,verified});
+        rows=resolve();
+        const after=rows.map(visualState),afterSignatures=rows.map(choiceSignature);
+        // Verify that every wanted checkbox changed identically and every unwanted
+        // checkbox stayed at the original baseline. Never assume a click succeeded.
+        const wantedSignatures=afterSignatures.filter((v,i)=>rows[i].want);
+        const verifiedByChange=uniformFresh&&wantedSignatures.length>0&&new Set(wantedSignatures).size===1&&rows.every((x,i)=>x.want?(afterSignatures[i]!==before[i]&&after[i]!==false):(afterSignatures[i]===before[i]&&after[i]!==true));
+        const verifiedExplicit=rows.every((x,i)=>after[i]===x.want);
+        const verifiedPositive=positiveMarker&&rows.filter(x=>x.want).every(x=>visualState(x)===true)&&rows.filter(x=>!x.want).every(x=>visualState(x)!==true)&&afterSignatures.filter((v,i)=>!rows[i].want).every(v=>v!==wantedSignatures[0]);
+        const verified=verifiedExplicit||verifiedByChange||verifiedPositive;
+        log('answer_choice_result',{id:lectureId,initial,after,changed,verified,verifiedByChange,verifiedExplicit,verifiedPositive,afterSignatures});
         if(!verified)throw Error('Варианты нажаты ('+changed+'), но визуальное состояние выбора не подтверждено. Проверь их вручную');
       }else{
         const selects=deepElements(scope.root,'select').filter(e=>shown(e)&&usable(e));
@@ -3560,10 +3597,38 @@ const RDCReviewAudit=(()=>{
       guard();
       status.textContent='Ответы проставлены и проверены. '+(automatic?'Проверяю штатную кнопку отправки.':'Нажми «Ответить» в плеере.');
       if(automatic){
-        const next=answerScope(a);if(!usable(next.submit))throw Error('Кнопка Ответить недоступна');
-        // Use the ordinary on-screen submit control, once; no forged completion or score.
-        guard();log('answer_native_submit',{id:lectureId,changed});next.submit.click();
-        status.textContent='Ответ отправлен штатной кнопкой. Ожидаю начисления балла.';
+        let next=null;
+        for(let i=0;i<12;i++){
+          guard();
+          try{
+            const candidate=answerScope(a),el=candidate.submit;
+            if(usable(el)){
+              el.scrollIntoView({block:'center',behavior:'instant'});
+              const b=el.getBoundingClientRect(),w=el.ownerDocument.defaultView;
+              const hit=el.ownerDocument.elementFromPoint(Math.min(w.innerWidth-1,Math.max(0,b.left+b.width/2)),Math.min(w.innerHeight-1,Math.max(0,b.top+b.height/2)));
+              if(hit&&(el===hit||el.contains(hit))){next=candidate;break;}
+            }
+          }catch{}
+          await shortWait(400);
+        }
+        if(!next)throw Error('Кнопка Ответить не стала доступной или перекрыта');
+        guard();log('answer_native_submit',{id:lectureId,changed,tag:next.submit.tagName,cls:next.submit.getAttribute('class')});
+        next.submit.click();
+        await shortWait(1200);
+        const remaining=lessonDocs().flatMap(d=>actions(d,'ответить').filter(usable)).length;
+        log('answer_submit_observed',{id:lectureId,remaining,playerStatus:norm(document.querySelector('#scorm_tree .yui3-treeview-label')?.textContent).slice(0,180)});
+        status.textContent=remaining?'Кнопка нажата; ожидаю обновления результата.':'Ответ принят интерфейсом; ожидаю подтверждения балла.';
+        const original=getRun();
+        if(original?.token===token){
+          const watch=setInterval(()=>{
+            const now=getRun();
+            if(!now||now.runId!==original.runId||now.state==='paused'||Date.now()>original.deadline){clearInterval(watch);return;}
+            if((now.state==='running'&&now.activeId&&now.activeId!==lectureId)||now.state==='finished'){
+              clearInterval(watch);
+              if(window.name!==original.workerName){log('study_close_confirmed_player',{id:lectureId});try{window.close();}catch{}}
+            }
+          },1000);
+        }
       }
     }catch(e){
       log('answer_fill_stopped',{id:lectureId,changed,error:String(e.message||e),diagnostic:captureAnswerControls(a,scope)});
@@ -3820,7 +3885,7 @@ const RDCReviewAudit=(()=>{
         const final=scanVisible(),x={schema:'rdc-eng-lecture-v3',runId:r.runId,token:r.token,id,title:lectureTitles[ids.indexOf(id)],state,reason,question,questionCandidate,materials,sections:visitedSections,sectionTransitions:sectionCount,final:final.pages.map(p=>({...p,visibleText:p.visibleText.slice(0,10000)})),frames:final.frames,events,truncated,answerSent:false,finishedAt:iso()};
         while(JSON.stringify(x).length>230000&&x.materials.length){x.materials.shift();x.truncated=true;}
         localStorage.setItem(resultKey(r,id),JSON.stringify(x));log('result_saved',{id,state,materialScreens:materials.length,questionVisible:!!question});status.textContent='Сохранено: '+reason;
-        if(r.mode==='study'){if(question)showKey(id,question);status.textContent=question?'Самопроверка открыта. Распознаю элементы ответа.':reason+'. Учебная очередь приостановится.';log('study_player_kept_open',{id});if(question)setTimeout(()=>fillVisibleKey(id,{automatic:true,token:r.token}),350);}
+        if(r.mode==='study'){if(question)showKey(id,question);status.textContent=question?'Самопроверка открыта. Распознаю элементы ответа.':reason+'. Учебная очередь приостановится.';log('study_player_kept_open',{id});if(question)setTimeout(()=>fillVisibleKey(id,{automatic:true,token:r.token,freshStart:clicked}),350);}
         else if(r.workerName&&window.name===r.workerName){log('keep_worker_open',{id});}
         else setTimeout(()=>window.close(),700);
       }catch(e){log('result_save_error',{id,error:String(e.message||e).slice(0,300)});status.textContent='Ошибка сохранения: '+e.message+'. Плеер оставлен открытым.';}
@@ -4008,7 +4073,7 @@ const RDCReviewAudit=(()=>{
         const x=resultOf(cur,row.id);
         if(study){
           if(x?.token===r.token&&!x.question){stop3('Учебная очередь остановлена: '+row.title+' — '+x.reason);return;}
-          if(Date.now()-lastGradeCheck>=10000){
+          if(Date.now()-lastGradeCheck>=5000){
             lastGradeCheck=Date.now();checkingGrade=true;
             try{
               const fresh=await freshRows(),latest=getRun();if(!owns3(latest)||latest.token!==r.token||latest.state!=='running')return;
@@ -4025,7 +4090,7 @@ const RDCReviewAudit=(()=>{
     }
     async function start3(reset,mode='collect'){
       if(busy3||queueRunning){log('start_ignored',{busy3,queueRunning});return;}
-      log('controller_start',{reset});
+      log('controller_start',{reset,mode});
       try{let r=getRun();
         if(ownerAlive(r)){status.textContent='Сбор работает в другой вкладке. Нажми «Стоп пакетного сбора», чтобы остановить его, затем продолжи.';return;}
         if(mode==='study'&&!loadKey()){status.textContent='Сначала импортируй JSON с ответами 9662.';return;}
@@ -4260,7 +4325,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.34',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.35',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
