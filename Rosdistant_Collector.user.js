@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.9
+// @version      1.5.10
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -2598,19 +2598,19 @@ const RDCReviewAudit=(()=>{
   const btn=t=>{const e=el('button',t);e.type='button';return e;};
   const p=el('section');p.id='rdc-assign-upload';
   p.style.cssText='position:fixed;left:12px;top:75px;z-index:2147483640;width:min(460px,90vw);max-height:75vh;overflow:auto;background:white;color:#222;border:1px solid #aaa;border-radius:8px;box-shadow:0 2px 12px #0003;padding:10px;font:13px Arial,sans-serif';
-  const choose=btn('Выбрать файлы'),folder=btn('Выбрать папку'),go=btn('Отправить очередь'),trial=btn('Проверить первое'),stop=btn('Стоп'),log=btn('Скачать журнал');
+  const choose=btn('Выбрать файлы'),folder=btn('Выбрать папку'),go=btn('1. Загрузить черновики'),trial=btn('Проверить первый черновик'),send=btn('2. Отправить проверенные черновики'),stop=btn('Стоп'),log=btn('Скачать журнал'),draftLog=btn('Журнал черновиков');
   const pick=el('input'),dir=el('input');for(const e of [pick,dir]){e.type='file';e.multiple=true;e.hidden=true;}
   pick.accept='.docx,.doc,.pdf,.xlsx,.zip,.accdb,.sql';dir.setAttribute('webkitdirectory','');
   const list=el('div'),status=el('div');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px';
-  const finalCheck=el('input');finalCheck.type='checkbox';finalCheck.checked=true;
-  const lab=el('label');lab.style.display='block';lab.append(finalCheck,document.createTextNode(' Отправить на оценивание и автоматически нажать «Продолжить» в известной форме (ответ станет неизменяемым; декларации не подтверждаются)'));
-  p.append(el('strong','Пакетная сдача отчётов — 1.5.9'),el('div','8 проверенных DOCX V2 сопоставляются по SHA-256. Другие файлы требуют ручного назначения. Ничего не удаляется.'),choose,folder,pick,dir,list,lab,trial,go,stop,log,status);document.body.append(p);
+  const lab=el('div','Этап 1 только сохраняет черновики. Этап 2 отдельно проверяет весь сохранённый комплект и отправляет его после явного подтверждения.');
+  p.append(el('strong','Пакетная сдача отчётов — 1.5.10'),el('div','8 проверенных DOCX V2 сопоставляются по SHA-256. Другие файлы требуют ручного назначения. Ничего не удаляется.'),choose,folder,pick,dir,list,lab,trial,go,send,stop,log,draftLog,status);document.body.append(p);
   let entries=[],busy=false,reading=false,cancelled=false,worker=null,history=[];
-  const logKey='rdc-assignment-last-log-v2';
+  const logKey='rdc-assignment-last-log-v2', planKey='rdc-assignment-draft-plan-v1';
+  let phase='draft';
   let events=[],runId='',activeId='',stage='',startedAt='';
   const trace=el('pre');trace.style.cssText='max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f6;color:#17283b;padding:6px;font:12px monospace';p.append(trace);
   function stored(){try{return JSON.parse(localStorage.getItem(logKey)||'null');}catch{return null;}}
-  function persist(){if(!runId)return;try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-assignment-run-v2',version:'1.5.9',runId,startedAt,history,events}));}catch{}}
+  function persist(){if(!runId)return;try{localStorage.setItem(logKey,JSON.stringify({schema:'rdc-assignment-run-v2',version:'1.5.10',runId,startedAt,phase,history,events}));}catch{}}
   function event(step,detail={}){
     stage=step;const item={time:new Date().toISOString(),id:activeId,step,detail};events.push(item);if(events.length>1500)events.shift();
     trace.textContent=events.slice(-20).map(x=>x.time.slice(11,23)+' '+x.id+' '+x.step+' '+JSON.stringify(x.detail)).join('\n');trace.scrollTop=trace.scrollHeight;
@@ -2621,7 +2621,8 @@ const RDCReviewAudit=(()=>{
   const delay=ms=>new Promise(r=>setTimeout(r,ms));
   const guard=()=>{if(cancelled)throw Error('Остановлено пользователем');if(!worker||worker.closed)throw Error('Рабочая вкладка закрыта');};
   async function hash(buf){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-  function controls(){choose.disabled=folder.disabled=busy||reading;go.disabled=trial.disabled=busy||reading||!entries.length;stop.disabled=!busy;finalCheck.disabled=busy||reading;entries.forEach(e=>e.select.disabled=busy||reading||!!e.approved);}
+  function plan(){try{const p=JSON.parse(localStorage.getItem(planKey)||'null');return p?.version==='1.5.10'&&p?.phase==='draft'&&p?.jobs?.length&&p?.report?.history?.length===p.jobs.length?p:null;}catch{return null;}}
+  function controls(){choose.disabled=folder.disabled=busy||reading;go.disabled=trial.disabled=busy||reading||!entries.length;const p=plan();send.disabled=busy||reading||!p||p.completed===true;draftLog.disabled=!p;stop.disabled=!busy;entries.forEach(e=>e.select.disabled=busy||reading||!!e.approved);}
   choose.onclick=()=>{if(!busy&&!reading){pick.value='';pick.click();}};
   folder.onclick=()=>{if(!busy&&!reading){dir.value='';dir.click();}};
   async function load(files){
@@ -2646,7 +2647,9 @@ const RDCReviewAudit=(()=>{
   }
   pick.onchange=()=>load([...pick.files]);dir.onchange=()=>load([...dir.files]);
   stop.onclick=()=>{cancelled=true;event('stop_requested');tell('Остановка. Не сохраняй неполный редактор.');};
-  log.onclick=()=>{const blob=new Blob([JSON.stringify(stored()||{schema:'rdc-assignment-run-v2',version:'1.5.9',history,events},null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='RDC_Assignment_Run_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);};
+  function downloadReport(report,prefix){const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download=prefix+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
+  log.onclick=()=>downloadReport(stored()||{schema:'rdc-assignment-run-v2',version:'1.5.10',phase,history,events},'RDC_Assignment_Run_');
+  draftLog.onclick=()=>{const p=plan();if(p)downloadReport(p.report,'RDC_Assignment_Drafts_');};
   function view(){
     guard();try{const u=new URL(worker.location.href);if(u.origin!==ORIGIN||u.pathname!==PATH)return null;const d=worker.document;if(d.readyState==='loading')return null;return {u,d,r:d.querySelector('#region-main')};}catch{return null;}
   }
@@ -2654,7 +2657,7 @@ const RDCReviewAudit=(()=>{
     try{const v=view();if(!v)return {page:'unavailable'};
       const forms=[...v.r.querySelectorAll('form')].slice(0,20).map(f=>formInfo(f));
       const buttons=[...v.r.querySelectorAll('button[type=submit],input[type=submit],input[type=checkbox],input[type=radio]')].slice(0,40).map(e=>({label:e.type==='checkbox'||e.type==='radio'?norm(e.labels?.[0]?.textContent||e.getAttribute('aria-label')):label(e),type:e.type,visible:visible(e),form:formInfo(e.form)}));
-      return {id:v.u.searchParams.get('id'),action:cleanAction(v.u.searchParams.get('action')),state:submission(v.r),forms,buttons,managers:v.d.querySelectorAll('.filemanager').length,pickers:[...v.d.querySelectorAll('.file-picker')].filter(visible).length};
+      return {id:v.u.searchParams.get('id'),action:cleanAction(v.u.searchParams.get('action')),state:submission(v.r),attachments:[...attachments(v.r).keys()],forms,buttons,managers:v.d.querySelectorAll('.filemanager').length,pickers:[...v.d.querySelectorAll('.file-picker')].filter(visible).length};
     }catch{return {page:'unavailable'};}
   }
   async function wait(fn,why,ms=30000){
@@ -2717,7 +2720,7 @@ const RDCReviewAudit=(()=>{
   async function assertSaved(v,j){
     checkPage(v,j.target);const a=attachments(v.r);
     if(a.size!==j.files.length)throw Error('Количество сохранённых файлов не совпало: '+a.size);
-    for(const e of j.files){guard();const item=a.get(name(e.file.name));if(!item||!await verifyFile(item,e))throw Error('SHA-256 сохранённого файла не совпал: '+e.file.name);event('sha256_verified',{file:e.file.name,size:e.file.size});}
+    for(const e of j.files){guard();const item=a.get(name(e.file.name));if(!item||!await verifyFile(item,e))throw Error('SHA-256 сохранённого файла не совпал: '+e.file.name);event('sha256_verified',{file:e.file.name,size:e.file.size,sha256:e.digest});}
   }
   async function pickerUpload(editor,e,expected){
     guard();checkPage(view(),editor.target);
@@ -2761,42 +2764,48 @@ const RDCReviewAudit=(()=>{
     if(f.querySelector('[required],input[type=checkbox],input[type=radio],textarea,select'))return null;
     return ok;
   }
-  async function finish(v,j,auto){
+  function finalButtons(v,j){
+    return [...v.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(отправить (?:ответ|задание|на оценивание|на проверку)(?: на (?:задание|оценивание|проверку))?|submit assignment)$/i.test(label(e))&&formMatches(e.form,j.target.id,['submit','submitconfirm'])&&!e.hasAttribute('formaction')&&!e.hasAttribute('formmethod'));
+  }
+  async function inspectSaved(v,j){
     await assertSaved(v,j);const s=submission(v.r);
-    if(isSubmitted(v.r))return {status:'submitted',state:s};
-    if(!auto)return {status:'saved',state:s};
-    if(!/черновик|draft|не отправлено/i.test(s))return {status:'manual',state:s,reason:'Не распознан статус после сохранения'};
-    const b=[...v.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(отправить (?:ответ|задание|на оценивание|на проверку)(?: на (?:задание|оценивание|проверку))?|submit assignment)$/i.test(label(e))&&formMatches(e.form,j.target.id,['submit','submitconfirm']));
-    if(b.length!==1)return {status:'manual',state:s,reason:'Отдельная кнопка отправки не распознана'};
-    guard();checkPage(view(),j.target);event('click_final_submit',{label:label(b[0]),form:formInfo(b[0].form)});b[0].click();
-    // Never auto-accept declarations, checkboxes, or an unobserved confirmation form.
-    const next=await wait(()=>{const x=view();if(!x||x.u.searchParams.get('id')!==j.target.id)return null;if(isSubmitted(x.r))return {done:x};if(x.d!==v.d&&x.r)return {manual:x};return null;},'После отправки нет подтверждения',30000);
+    if(isSubmitted(v.r))return {status:'submitted',state:s,skipped:true};
+    const b=finalButtons(v,j);
+    if(b.length!==1)throw Error('Не подтверждён черновик: отдельная кнопка отправки не распознана. Статус: '+s);
+    event('draft_verified',{state:s,button:label(b[0]),form:formInfo(b[0].form),count:j.files.length});
+    return {status:'saved',state:s,finalButton:label(b[0])};
+  }
+  async function openSummary(t){
+    guard();event('navigate',{target:t.id,course:t.course||null});let previousDoc=null;try{previousDoc=worker.document;}catch{}worker.location.replace(t.url);
+    const v=await wait(()=>{const x=view();return x?.d!==previousDoc&&x?.u.searchParams.get('id')===t.id&&x.r?.querySelector('.submissionstatustable')?x:null;},'Не открылась страница состояния задания');checkPage(v,t);event('page_opened',snapshot());return v;
+  }
+  async function finish(v,j){
+    if(phase!=='final')throw Error('Окончательная отправка запрещена на этапе черновиков');
+    const result=await inspectSaved(v,j);if(result.status==='submitted')return result;
+    guard();checkPage(view(),j.target);
+    if(view()?.d!==v.d)throw Error('Страница изменилась');
+    const b=unique(finalButtons(v,j),'Отдельная кнопка отправки не распознана');
+    event('click_final_submit',{label:label(b),form:formInfo(b.form)});b.click();
+    const next=await wait(()=>{const x=view();if(!x||!x.r||x.u.searchParams.get('id')!==j.target.id)return null;if(isSubmitted(x.r))return {done:x};if(x.d!==v.d)return {manual:x};return null;},'После отправки нет подтверждения',30000);
     let done=next.done;
     if(next.manual){
-      if(!isConfirmation(next.manual,j.target))return {status:'manual',state:s,reason:'Неизвестная дополнительная форма. Проверь её вручную и скачай диагностику.'};
       event('confirmation_required',snapshot());
       const c=view();guard();checkPage(c,j.target);
       const button=c.d===next.manual.d?standardContinue(c,j.target):null;
-      if(button){
-        event('click_confirm_continue',{label:'Продолжить',form:formInfo(button.form),verifiedFiles:j.files.length,irreversible:true});
-        button.click();
-        done=await wait(()=>{const x=view();if(!x||!x.r||x.u.searchParams.get('id')!==j.target.id||x.d===c.d)return null;return isSubmitted(x.r)?x:null;},'Нет подтверждённого статуса после «Продолжить». Повторное нажатие запрещено.',30000);
-        event('auto_confirmation_completed',snapshot());
-      }else{
-        tell('Необычная форма: подтверди отправку в рабочей вкладке вручную. '+j.target.label+'\nОчередь продолжится после подтверждения.');
-        try{worker.focus();}catch{}
-        done=await wait(()=>{const x=view();if(!x||!x.r||x.u.searchParams.get('id')!==j.target.id)return null;return isSubmitted(x.r)?x:null;},'Не получено ручное подтверждение отправки',300000);
-        event('confirmation_completed',snapshot());
-      }
+      if(!button)throw Error('Неизвестная форма подтверждения. Автоматическое нажатие запрещено; проверь рабочую вкладку.');
+      if(phase!=='final')throw Error('Отправка запрещена');
+      event('click_confirm_continue',{label:'Продолжить',form:formInfo(button.form),verifiedFiles:j.files.length,irreversible:true});
+      button.click();
+      done=await wait(()=>{const x=view();if(!x||!x.r||x.u.searchParams.get('id')!==j.target.id||x.d===c.d)return null;return isSubmitted(x.r)?x:null;},'Нет подтверждённого статуса после «Продолжить». Повторное нажатие запрещено.',30000);
     }
-    await assertSaved(done,j);return {status:'submitted',state:submission(done.r)};
+    await assertSaved(done,j);event('final_verified',snapshot());return {status:'submitted',state:submission(done.r)};
   }
-  async function uploadJob(j,auto){
-    const t=j.target;guard();event('navigate',{target:t.id,course:t.course||null});let previousDoc=null;try{previousDoc=worker.document;}catch{}worker.location.replace(t.url);
-    const initial=await wait(()=>{const v=view();return v?.d!==previousDoc&&v?.u.searchParams.get('id')===t.id&&v.r?.querySelector('.submissionstatustable')?v:null;},'Не открылась страница состояния задания');checkPage(initial,t);event('page_opened',snapshot());
+  async function uploadJob(j){
+    if(phase!=='draft')throw Error('Загрузка запрещена на этапе отправки');
+    const t=j.target,initial=await openSummary(t);
     const old=attachments(initial.r),s=submission(initial.r);
     // Exact already-uploaded files may be skipped or completed; never change an existing different response.
-    if(old.size){await assertSaved(initial,j);event('existing_files_verified',{count:old.size,state:s});if(isSubmitted(initial.r)){event('skip_already_submitted',{count:old.size});return {status:'submitted',state:s,skipped:true};}event('resume_saved_draft',{count:old.size});return finish(initial,j,auto);}
+    if(old.size){await assertSaved(initial,j);event('existing_files_verified',{count:old.size,state:s});if(isSubmitted(initial.r)){event('skip_already_submitted',{count:old.size});return {status:'submitted',state:s,skipped:true};}event('resume_saved_draft',{count:old.size});return inspectSaved(initial,j);}
     if(isSubmitted(initial.r)||initial.r.querySelector('.submissionstatusgraded')||!/(ни одной попытки|no attempt|no submission|вы пока не предоставили)/i.test(s))throw Error('Состояние не позволяет безопасно создать новый ответ: '+s);
     const edit=unique([...initial.r.querySelectorAll('.submissionaction button[type=submit],.submissionaction input[type=submit]')].filter(e=>visible(e)&&/^(добавить ответ(?: на задание)?|add submission)$/i.test(label(e))&&formMatches(e.form,t.id,['editsubmission'])),'Не найдена однозначная кнопка добавления ответа');
     guard();event('click_add_answer',{label:label(edit),form:formInfo(edit.form)});edit.click();
@@ -2813,7 +2822,12 @@ const RDCReviewAudit=(()=>{
     await wait(()=>idle(editor.manager),'Менеджер занят');if(tiles(editor.manager).size!==j.files.length||j.files.some(e=>!tiles(editor.manager).has(name(e.file.name))))throw Error('Неполный набор — сохранение отменено');
     const save=unique([...editor.form.querySelectorAll('input#id_submitbutton[name=submitbutton],button#id_submitbutton[name=submitbutton]')].filter(e=>visible(e)&&/^(сохранить|сохранить изменения|save changes)$/i.test(label(e))),'Кнопка сохранения не распознана');
     guard();checkPage(view(),t);event('click_save',{count:j.files.length,form:formInfo(editor.form)});save.click();
-    const after=await summary(t);event('saved_page',snapshot());return finish(after,j,auto);
+    const after=await wait(()=>{const x=view();return x?.d!==editor.d&&x?.u.searchParams.get('id')===t.id&&x.r?.querySelector('.submissionstatustable')?x:null;},'После сохранения не открылась страница состояния');event('saved_page',snapshot());
+    await assertSaved(after,j);
+    if(isSubmitted(after.r))throw Error('Сайт сам присвоил статус отправленного после сохранения. Остановка: отдельный черновик не подтверждён.');
+    const reopened=await openSummary(t);const result=await inspectSaved(reopened,j);
+    if(result.status!=='saved')throw Error('После повторного открытия черновик не подтверждён');
+    event('draft_persistence_verified',{count:j.files.length});return result;
   }
   function group(){
     const map=new Map(),used=new Set();
@@ -2821,22 +2835,59 @@ const RDCReviewAudit=(()=>{
     for(const j of map.values()){const required=approved.filter(a=>a[0]===j.target.id).map(a=>a[3]);if(j.files.some(e=>e.approved)&&required.some(h=>!j.files.some(e=>e.digest===h)))throw Error('Неполный проверенный комплект: '+j.target.label);}
     return [...map.values()];
   }
-  async function run(first){
-    if(busy||reading)return;let jobs;try{jobs=group();}catch(e){tell(e.message);return;}
-    if(first)jobs=jobs.slice(0,1);if(!jobs.length)return;
-    const auto=finalCheck.checked;
-    if(!confirm(jobs.map(j=>j.target.label+' ['+j.target.id+']\n'+j.files.map(e=>'  '+e.file.name).join('\n')).join('\n\n')+'\n\n'+(auto?'Загрузить, сохранить и окончательно отправить на оценивание, включая кнопку «Продолжить»? После отправки изменить ответ нельзя.':'Только загрузить и сохранить?')+'\nСуществующие другие файлы не будут заменены.'))return;
-    if(!worker||worker.closed)worker=window.open('about:blank','_blank');if(!worker){tell('Разреши всплывающие окна.');return;}
-    busy=true;cancelled=false;controls();let success=0;runId=crypto.randomUUID();startedAt=new Date().toISOString();history=[];events=[];activeId='';event('queue_start',{jobs:jobs.map(j=>({id:j.target.id,count:j.files.length})),auto});
-    try{
-      for(const j of jobs){guard();activeId=j.target.id;event('job_start',{label:j.target.label});tell('Задание '+(success+1)+'/'+jobs.length+': '+j.target.label);const record={id:j.target.id,files:j.files.map(e=>({name:e.file.name,size:e.file.size,sha256:e.digest})),at:new Date().toISOString(),status:'running'};history.push(record);
-        try{Object.assign(record,await uploadJob(j,auto));event('job_result',{status:record.status,state:record.state,skipped:!!record.skipped});if(record.status==='manual')throw Error(record.reason);success++;}catch(e){record.error=String(e.message||e);if(record.status==='running')record.status='error';event('job_error',{message:record.error,failedStage:stage,...snapshot()});throw e;}
-      }
-      tell('Готово: '+success+'/'+jobs.length+' заданий.\n'+history.map(h=>h.id+': '+(h.skipped?'уже отправлено, пропущено':h.status)+(h.state?' — '+h.state:'')).join('\n')+'\nСкачай журнал.');
-    }catch(e){tell('Остановка после '+success+'/'+jobs.length+': '+String(e.message||e)+'\nРабочая вкладка открыта. Проверь её; не сохраняй неполный ответ. Скачай журнал и диагностику.');}
-    finally{event('queue_end',{success,total:jobs.length,cancelled});busy=false;controls();}
+  function fromPlan(p){
+    const ids=new Set();
+    return p.jobs.map(j=>{
+      const t=j.target;
+      if(!t||!/^\d+$/.test(t.id)||ids.has(t.id)||t.url!==ORIGIN+PATH+'?id='+t.id||!Array.isArray(j.files)||!j.files.length)throw Error('Повреждён список черновиков');
+      ids.add(t.id);const names=new Set();
+      const files=j.files.map(e=>{
+        if(!e.name||name(e.name)!==e.name||names.has(e.name)||!Number.isSafeInteger(e.size)||e.size<=0||!/^[a-f0-9]{64}$/.test(e.sha256))throw Error('Повреждён список файлов');
+        names.add(e.name);return {file:{name:e.name,size:e.size},digest:e.sha256};
+      });
+      const h=p.report.history.find(h=>h.id===t.id);
+      if(!h||!['saved','submitted'].includes(h.status)||JSON.stringify(h.files)!==JSON.stringify(j.files))throw Error('Комплект не совпадает с журналом');
+      return {target:t,files};
+    });
   }
-  trial.onclick=()=>run(true);go.onclick=()=>run(false);controls();tell('Выбери папку с восемью отчётами V2 или отдельные файлы.');
+  function manifest(j){return {target:j.target,files:j.files.map(e=>({name:name(e.file.name),size:e.file.size,sha256:e.digest}))};}
+  async function run(first,mode='draft'){
+    if(busy||reading)return;let jobs,p;
+    try{if(mode==='final'){p=plan();if(!p||p.completed)throw Error('Нет проверенной очереди черновиков');jobs=fromPlan(p);}else jobs=group();}catch(e){tell(e.message);return;}
+    if(first)jobs=jobs.slice(0,1);if(!jobs.length)return;
+    const final=mode==='final';
+    if(!confirm(jobs.map(j=>j.target.label+' ['+j.target.id+']\n'+j.files.map(e=>'  '+e.file.name).join('\n')).join('\n\n')+'\n\n'+(final?'ЭТАП 2: журнал проверен? Повторно проверить все файлы и окончательно отправить на оценивание, включая «Продолжить»? Ответ станет неизменяемым.':'ЭТАП 1: только загрузить и сохранить черновики. Кнопки отправки и «Продолжить» не нажимаются.')+'\nСуществующие другие файлы не будут заменены.'))return;
+    if(!worker||worker.closed)worker=window.open('about:blank','_blank');if(!worker){tell('Разреши всплывающие окна.');return;}
+    if(!final){try{localStorage.removeItem(planKey);}catch(e){tell('Не удалось сбросить предыдущую очередь: '+e.message);return;}}
+    phase=mode;busy=true;cancelled=false;controls();let success=0;runId=crypto.randomUUID();startedAt=new Date().toISOString();history=[];events=[];activeId='';event('queue_start',{jobs:jobs.map(j=>({id:j.target.id,count:j.files.length})),phase,draftRunId:p?.report?.runId||null});
+    try{
+      if(final){
+        // Read-only preflight of the entire queue before any irreversible click.
+        for(const j of jobs){guard();activeId=j.target.id;tell('Повторная проверка: '+j.target.label);const v=await openSummary(j.target);const check=await inspectSaved(v,j);event('preflight_verified',{status:check.status,state:check.state});}
+        event('preflight_all_verified',{count:jobs.length});
+      }
+      for(const j of jobs){
+        guard();activeId=j.target.id;event('job_start',{label:j.target.label});tell('Задание '+(success+1)+'/'+jobs.length+': '+j.target.label);
+        const record={id:j.target.id,files:manifest(j).files,at:new Date().toISOString(),status:'running'};history.push(record);
+        try{Object.assign(record,final?await finish(await openSummary(j.target),j):await uploadJob(j));event('job_result',{status:record.status,state:record.state,skipped:!!record.skipped});if(!['saved','submitted'].includes(record.status))throw Error('Не подтверждён результат');success++;}
+        catch(e){record.error=String(e.message||e);if(record.status==='running')record.status='error';event('job_error',{message:record.error,failedStage:stage,...snapshot()});throw e;}
+      }
+      event('queue_verified',{success,total:jobs.length,phase});
+      tell('Готово: '+success+'/'+jobs.length+' заданий.\n'+history.map(h=>h.id+': '+(h.skipped?'уже отправлено, пропущено':h.status==='saved'?'черновик сохранён и проверен':'отправлено')+(h.state?' — '+h.state:'')).join('\n')+(final?'\nСкачай журнал отправки.':'\nСкачай журнал черновиков и проверь его до этапа 2.'));
+    }catch(e){event('queue_error',{message:String(e.message||e),...snapshot()});tell('Остановка после '+success+'/'+jobs.length+': '+String(e.message||e)+'\nРабочая вкладка открыта. Проверь её; не сохраняй неполный ответ. Скачай журнал и диагностику.');}
+    finally{
+      event('queue_end',{success,total:jobs.length,cancelled,phase});
+      if(success===jobs.length&&!cancelled){
+        try{
+          if(!final){const report={schema:'rdc-assignment-run-v2',version:'1.5.10',phase,runId,startedAt,history,events};localStorage.setItem(planKey,JSON.stringify({version:'1.5.10',phase:'draft',jobs:jobs.map(manifest),report,completed:false}));downloadReport(report,'RDC_Assignment_Drafts_');}
+          else{localStorage.setItem(planKey,JSON.stringify({...p,completed:true}));}
+        }catch(e){tell(status.textContent+'\nОшибка сохранения журнала/очереди: '+e.message);}
+      }
+      busy=false;controls();
+    }
+  }
+  trial.onclick=()=>run(true);go.onclick=()=>run(false);send.onclick=()=>run(false,'final');controls();
+  const savedPlan=plan();tell(savedPlan?(savedPlan.completed?'Очередь уже отправлена.':'Сохранена проверенная очередь: '+savedPlan.jobs.length+' заданий. Скачай журнал черновиков перед этапом 2.'):'Выбери папку с восемью отчётами V2 или отдельные файлы.');
 })();
 
 /* Shared panel controls. UI-only: never change the collector's jobs or native quiz navigation. */
