@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.36
+// @version      1.5.37
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.36', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.37', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.36';
+  const ORIGIN = location.origin, VERSION = '1.5.37';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.36',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.37',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3755,6 +3755,82 @@ const RDCReviewAudit=(()=>{
     return {type:a?.type||'unknown',nodes:(a?.type==='matching'?[...a.left,...a.right]:a?.options||[]).map(t=>({text:t,nodes:exactNodes(root,t).slice(0,3).map(e=>{const out=[];for(let n=e,i=0;n&&n!==root&&i<5;n=n.parentElement,i++)out.push({tag:n.tagName,cls:norm(n.getAttribute('class')).slice(0,180),role:n.getAttribute('role'),cursor:n.ownerDocument.defaultView.getComputedStyle(n).cursor,children:Array.from(n.children).slice(0,12).map(c=>({tag:c.tagName,cls:norm(c.getAttribute('class')).slice(0,150),role:c.getAttribute('role'),checked:c.getAttribute('aria-checked')}))});return out;})})),selects:deepElements(root,'select').filter(shown).map(e=>({label:labelText(e).slice(0,150),options:[...e.options].map(o=>norm(o.textContent)).slice(0,20)}))};
   }
   const shortWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  // Recorded lecture-1 finalization: native Continue, then the contents icon.
+  const finalKey=token=>prefix+'study-final:'+token;
+  function finalState(token){return token?read(finalKey(token)):null;}
+  function putFinal(token,lectureId,stage,extra={}){
+    if(token)localStorage.setItem(finalKey(token),JSON.stringify({id:lectureId,stage,at:iso(),...extra}));
+  }
+  let finalizing=false;
+  async function finalizeLecture(lectureId,token=null){
+    if(finalizing)return false;
+    finalizing=true;
+    const guard=()=>{
+      if(token){const r=getRun();if(!active(r,lectureId)||r.token!==token||r.mode!=='study')throw Error('Очередь остановлена или изменена');}
+      if(!lecturePlayer||recId()!==lectureId)throw Error('Плеер другой лекции');
+    };
+    const docs=()=>lessonDocs().filter(d=>recAllowedDoc(d)&&d.location.pathname.includes('/mod_scorm/content/'));
+    const continueButtons=d=>deepElements(d,'.test-content__button button.ce-button').filter(e=>shown(e)&&usable(e)&&actionLabels(e).includes('продолжить'));
+    const contentsButtons=d=>deepElements(d,'.navigation-menu__buttons .button__btn-contents').filter(e=>shown(e)&&usable(e)&&e.ownerDocument.defaultView.getComputedStyle(e).cursor==='pointer');
+    const finalSection=d=>{const x=sectionOf(d);return x.index!==null&&x.index===x.total;};
+    const waitFor=async(fn,ms=20000)=>{
+      const deadline=Date.now()+ms;
+      while(Date.now()<deadline){
+        guard();const x=fn();if(x)return x;await shortWait(350);
+      }return null;
+    };
+    const single=fn=>{const hits=docs().flatMap(d=>fn(d).map(el=>({d,el})));return hits.length===1?hits[0]:null;};
+    async function visibleClick(candidate,kind){
+      const el=candidate.el,d=candidate.d,w=d.defaultView;
+      const hit=await waitFor(()=>{
+        if(!el.isConnected||!shown(el)||!usable(el))return null;
+        el.scrollIntoView({block:'center',behavior:'instant'});
+        const b=el.getBoundingClientRect();
+        if(b.width<2||b.height<2)return null;
+        const x=b.left+b.width/2,y=b.top+b.height/2;
+        if(x<0||y<0||x>=w.innerWidth||y>=w.innerHeight)return null;
+        const target=d.elementFromPoint(x,y);
+        return target&&(target===el||el.contains(target))?target:null;
+      },6000);
+      if(!hit)throw Error('Кнопка перекрыта или недоступна: '+kind);
+      guard();log(kind,{id:lectureId,tag:el.tagName,cls:el.getAttribute('class'),label:lab(el),path:safePath(d.location.href)});
+      // Click the exact known native UI control, not a coordinate or fabricated SCORM write.
+      el.click();
+    }
+    try{
+      guard();
+      const saved=finalState(token);
+      if(saved?.id===lectureId&&saved.stage==='done')return true;
+      if(saved?.id===lectureId&&saved.stage==='contents_clicked')throw Error('Кнопка содержания уже нажималась; проверь экран и результат вручную');
+      if(saved?.id!==lectureId||saved.stage!=='continue_clicked'){
+        putFinal(token,lectureId,'waiting_continue');
+        status.textContent='Завершение лекции: ожидаю «Продолжить».';
+        const first=await waitFor(()=>single(d=>finalSection(d)?continueButtons(d):[]));
+        if(!first)throw Error('Не найдена кнопка «Продолжить» после самопроверки в последнем разделе');
+        await visibleClick(first,'study_finalize_continue');
+        putFinal(token,lectureId,'continue_clicked');
+      }
+      status.textContent='Завершение лекции: ожидаю кнопку содержания.';
+      // The result overlay must close before the recorded navigation icon is used.
+      const second=await waitFor(()=>single(d=>finalSection(d)&&!continueButtons(d).length&&!actions(d,'ответить').length?contentsButtons(d):[]));
+      if(!second)throw Error('После «Продолжить» не найдена доступная кнопка содержания');
+      await visibleClick(second,'study_finalize_contents');
+      putFinal(token,lectureId,'contents_clicked');
+      const transitioned=await waitFor(()=>docs().some(d=>!finalSection(d)&&d.readyState!=='loading'&&norm(d.body?.innerText).length>0&&!continueButtons(d).length&&!actions(d,'ответить').length),12000);
+      if(!transitioned)throw Error('Кнопка содержания нажата, но переход на экран содержания не подтверждён');
+      guard();putFinal(token,lectureId,'done');
+      log('study_finalize_done',{id:lectureId,playerStatus:norm(document.querySelector('#scorm_tree .yui3-treeview-label')?.textContent).slice(0,180),frames:frameReport()});
+      status.textContent='Продолжить → Содержание выполнено. Ожидаю подтверждения балла.';
+      return true;
+    }catch(e){
+      const prior=finalState(token);
+      // Preserve the last clicked stage for diagnostics; never silently repeat a click.
+      if(token&&active(getRun(),lectureId)&&getRun()?.token===token)putFinal(token,lectureId,'error',{lastStage:prior?.stage||null,error:String(e.message||e)});
+      log('study_finalize_stopped',{id:lectureId,stage:prior?.stage||null,error:String(e.message||e),frames:frameReport()});
+      status.textContent='Завершение: '+String(e.message||e)+'. Скачай лог лекций.';
+      return false;
+    }finally{finalizing=false;}
+  }
   let filling=false;
   async function fillVisibleKey(lectureId,{automatic=false,token=null,freshStart=false}={}){
     if(filling)return;
@@ -3845,12 +3921,12 @@ const RDCReviewAudit=(()=>{
           await shortWait(400);
         }
         if(!next)throw Error('Кнопка Ответить не стала доступной или перекрыта');
-        guard();log('answer_native_submit',{id:lectureId,changed,tag:next.submit.tagName,cls:next.submit.getAttribute('class')});
+        guard();putFinal(token,lectureId,'waiting_continue');log('answer_native_submit',{id:lectureId,changed,tag:next.submit.tagName,cls:next.submit.getAttribute('class')});
         next.submit.click();
         await shortWait(1200);
         const remaining=lessonDocs().flatMap(d=>actions(d,'ответить').filter(usable)).length;
         log('answer_submit_observed',{id:lectureId,remaining,playerStatus:norm(document.querySelector('#scorm_tree .yui3-treeview-label')?.textContent).slice(0,180)});
-        status.textContent=remaining?'Кнопка нажата; ожидаю обновления результата.':'Ответ принят интерфейсом; ожидаю подтверждения балла.';
+        status.textContent=remaining?'Кнопка нажата; ожидаю обновления результата.':'Ответ принят интерфейсом; завершаю лекцию.';
         const original=getRun();
         if(original?.token===token){
           const watch=setInterval(()=>{
@@ -3862,6 +3938,7 @@ const RDCReviewAudit=(()=>{
             }
           },1000);
         }
+        await finalizeLecture(lectureId,token);
       }
     }catch(e){
       log('answer_fill_stopped',{id:lectureId,changed,error:String(e.message||e),diagnostic:captureAnswerControls(a,scope)});
@@ -4311,7 +4388,16 @@ const RDCReviewAudit=(()=>{
             try{
               const fresh=await freshRows(),latest=getRun();if(!owns3(latest)||latest.token!==r.token||latest.state!=='running')return;
               rows=fresh;const actual=rows.find(y=>y.id===row.id);
-              if(actual?.state==='full'){log('study_grade_confirmed',{id:row.id,grade:actual.grade});render();pollNow3=null;next3();return;}
+              const finishing=finalState(r.token);
+              if(finishing?.id===row.id&&finishing.stage==='error'){
+                status.textContent=row.title+': завершение требует проверки — '+finishing.error+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен')+'. Заверши вручную или перезапусти очередь.';
+              }else if(actual?.state==='full'&&(!finishing||finishing.stage==='done')){
+                log('study_grade_confirmed',{id:row.id,grade:actual.grade,finalStage:finishing?.stage||'manual'});render();pollNow3=null;next3();return;
+              }else if(finishing?.id===row.id&&finishing.stage!=='done'){
+                status.textContent=row.title+': завершаю лекцию ('+finishing.stage+').';
+              }
+              if(finishing?.id===row.id&&finishing.stage!=='done'){/* preserve stage status */}
+              else
               status.textContent=row.title+(x?.token===r.token&&x.question?': вопрос открыт, ожидаю подтверждения максимального балла.':': автоматически открываю материал.')+'\nБалл: '+(actual?.grade?actual.grade.earned+'/'+actual.grade.max:'неизвестен');
             }catch(e){status.textContent='Не удалось проверить балл: '+e.message;}
             finally{checkingGrade=false;}
@@ -4363,6 +4449,7 @@ const RDCReviewAudit=(()=>{
       const lecture=norm(document.querySelector('#scorm_toc_title')?.textContent),lectureId=ids[lectureTitles.indexOf(lecture)];
       let collecting=true,lastSignature='',lastError='';
       button('Проставить ответы текущей лекции',()=>fillVisibleKey(lectureId));
+      button('Завершить лекцию: Продолжить → Содержание',()=>{const r=getRun();if(active(r,lectureId)&&r.mode==='study'){status.textContent='Для ручного завершения останови очередь либо используй штатные кнопки.';return;}finalizeLecture(lectureId);});
       button('Показать ключ текущей лекции',()=>{const q=lessonDocs().map(questionOf).filter(Boolean);if(q.length!==1){status.textContent='Открой видимый вопрос самопроверки.';return;}showKey(lectureId,q[0]);});
       function capture(force=false){
         const x=readBatch();if(!x||!collecting||!lectureId)return;
@@ -4559,7 +4646,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.36',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.37',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
