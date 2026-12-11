@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Росдистант — сборщик учебных заданий
 // @namespace    local.rosdistant.collector
-// @version      1.5.40
+// @version      1.5.41
 // @description  Курсы, оценки, учебные материалы, аудио, диагностика SCORM и локальная выгрузка Проективы.
 // @match        https://edu.rosdistant.ru/*
 // @match        https://proektiva.tltsu.ru/*
@@ -102,7 +102,7 @@ const RDCReviewAudit=(()=>{
 (() => {
   'use strict';
   if(window.top!==window.self||!['https://edu.rosdistant.ru','https://proektiva.tltsu.ru'].includes(location.origin)||document.getElementById('rdc-diagnostic'))return;
-  const VERSION='1.5.40', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
+  const VERSION='1.5.41', MAX_NODES=1800, MAX_CONTROLS=350, MAX_HTML=150000;
   const skip='script,style,noscript,svg,canvas,iframe,frame,object,embed,template,header,footer,.usermenu,.logininfo,.profileblock,[data-region="message-drawer"],[data-region="popover-region"],#rdc-panel,#rdc-quiz,#rdc-course-quiz,#rdc-quiz-ready,#rdc-quiz-finish,#rdc-diagnostic,#rdc-ui-diagnostic,#rdc-ui-dock,#rdc-assign-upload,#rdc-debt-audit,#rdc-all-quiz-archive,#rdc-all-answers,.rdc-ui-toolbar';
   const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
   function redact(s,limit=300){
@@ -1519,7 +1519,7 @@ const RDCReviewAudit=(()=>{
   const currentCourseId=directCourseId(location.href);
   if(!isProjectiva&&!isScorm&&!isBook&&!currentCourseId&&!location.pathname.startsWith('/my/study'))return;
   if (document.getElementById('rdc-panel')) return;
-  const ORIGIN = location.origin, VERSION = '1.5.40';
+  const ORIGIN = location.origin, VERSION = '1.5.41';
   const TYPES = new Set(['assign','assignment','quiz','workshop','lesson','page','book','resource','folder','url','choice','feedback','scorm','h5pactivity','data','forum','lti','wiki','glossary','survey','chat','journal','attendance']);
   const DETAIL = new Set(['assign','assignment','quiz','workshop','folder','choice','feedback','attendance']);
   const EXTRA = new Set(['resource','page','book','glossary','forum','url','scorm','imscp']);
@@ -3265,7 +3265,7 @@ const RDCReviewAudit=(()=>{
   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap';panel.append(controls);
   const body=document.createElement('div');body.style.cssText='margin-top:8px';panel.append(body);
   function button(label,fn,where=controls){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:5px 8px;cursor:pointer';b.addEventListener('click',fn);where.append(b);return b;}
-  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.40',capturedAt:new Date().toISOString(),...data});}
+  function save(name,data){RDCReviewAudit.download(name,{version:'1.5.41',capturedAt:new Date().toISOString(),...data});}
   const linkButton=(label,url)=>button(label,()=>location.assign(url));
   // User delegated this specific proposed feedback: 4/4/4, yes. One deliberate launch, one native submission.
   const surveyIntentKey='rdc-engineering-survey-129490-once-v1';
@@ -3722,6 +3722,24 @@ const RDCReviewAudit=(()=>{
       return [n.tagName,attrs,st.display,st.visibility,st.opacity,st.fill,st.stroke,st.backgroundColor,st.borderColor];
     }));
   }
+  // Determine the actual glyph, never the transient :hover/focus stroke or fill.
+  // The checked path and two-rect unchecked glyph were captured in lectures 3 and 4.
+  function checkboxGlyphState(parts){
+    const checkedPath='M2 0H16C17.1 0 18 0.89 18 2V16C18 17.1046 17.1046 18 16 18H2C0.89543 18 0 17.1046 0 16V2C0 0.89 0.89 0 2 0ZM2 9L7 14L16 5L14.59 3.58L7 11.17L3.41 7.58L2 9Z'.replace(/\s+/g,'');
+    if(parts.length===1&&parts[0].tag==='path'&&String(parts[0].d||'').replace(/\s+/g,'')===checkedPath)return true;
+    if(parts.length===2&&parts.every(x=>x.tag==='rect'))return false;
+    return null;
+  }
+  function ceGlyphState(e){
+    if(!e.matches('.ce-checkbox'))return null;
+    const icons=Array.from(e.querySelectorAll('svg.ce-checkbox__icon')).filter(shown);
+    if(icons.length!==1)return null;
+    const parts=Array.from(icons[0].querySelectorAll('path,rect,circle,polyline,polygon,line,use')).filter(n=>{
+      const st=n.ownerDocument.defaultView.getComputedStyle(n);
+      return st.display!=='none'&&st.visibility!=='hidden'&&Number(st.opacity)>0;
+    }).map(n=>({tag:n.localName,d:n.getAttribute('d')}));
+    return checkboxGlyphState(parts);
+  }
   function visualState(item){
     const e=item.node;
     if(e.matches('input[type="radio"],input[type="checkbox"]'))return !!e.checked;
@@ -3734,6 +3752,7 @@ const RDCReviewAudit=(()=>{
     }
     const tokens=group.flatMap(n=>Array.from(n.classList||[]));
     if(item.kind==='ce-checkbox'){
+      const glyph=ceGlyphState(e);if(glyph!==null)return glyph;
       const state=e.getAttribute('data-state');
       if(['checked','selected','on'].includes(state))return true;
       if(['unchecked','unselected','off'].includes(state))return false;
@@ -3860,36 +3879,34 @@ const RDCReviewAudit=(()=>{
         let rows=resolve();
         const initial=rows.map(visualState),before=rows.map(choiceSignature);
         log('answer_choice_resolved',{id:lectureId,rows:rows.map(x=>({text:x.text,want:x.want,...describeOption(x)})),freshStart,signatures:before});
-        // Only a freshly opened, uniform unchecked-looking widget can be verified by
-        // change from its common baseline. Unknown resumed states need manual review.
-        const uniformFresh=freshStart&&rows.every(x=>x.kind==='ce-checkbox')&&initial.every(v=>v===null||v===false)&&new Set(before).size===1;
-        const explicitlyReadable=initial.every(v=>v!==null);
-        const positiveMarker=initial.some(v=>v===true)&&rows.every(x=>x.kind==='ce-checkbox');
-        if(!uniformFresh&&!explicitlyReadable&&!positiveMarker)throw Error('Состояние уже открытых флажков не распознано; открой самопроверку заново или проверь вручную');
+        // No visual-signature fallback: hover can change the border even on an
+        // unchecked box. Require actual boolean state before changing any choice.
+        if(initial.some(v=>v===null))throw Error('Состояние флажков не распознано; автоматическая отправка остановлена');
         for(let i=0;i<rows.length;i++){
           guard();rows=resolve();const row=rows[i],state=visualState(row),sig=choiceSignature(row);
-          const current=state!==null?state:(uniformFresh?sig!==before[i]:positiveMarker?false:null);
-          if(current===null)throw Error('Неизвестное состояние варианта');
-          if(current===row.want)continue;
+          if(state===null)throw Error('Неизвестное состояние варианта: '+row.text);
+          if(state===row.want)continue;
           if(!row.want&&row.node.matches('input[type="radio"],[role="radio"]'))continue;
           if(!usable(row.click))throw Error('Вариант стал недоступен');
           row.click.scrollIntoView({block:'center',behavior:'instant'});
+          // Recheck after scrolling, which may change hover styling.
+          const current=visualState(row);
+          if(current===null)throw Error('Состояние варианта после прокрутки не распознано');
+          if(current===row.want)continue;
           row.click.click();changed++;
-          await shortWait(400);
-          rows=resolve();
-          log('answer_choice_clicked',{id:lectureId,index:i,want:row.want,kind:row.kind,before:sig,after:choiceSignature(rows[i]),state:visualState(rows[i])});
+          let confirmed=false;
+          for(let retry=0;retry<8;retry++){
+            await shortWait(150);guard();rows=resolve();
+            if(visualState(rows[i])===row.want){confirmed=true;break;}
+          }
+          log('answer_choice_clicked',{id:lectureId,index:i,text:row.text,want:row.want,kind:row.kind,before:sig,after:choiceSignature(rows[i]),state:visualState(rows[i]),confirmed});
+          if(!confirmed)throw Error('Не подтверждено изменение флажка: '+row.text);
         }
         rows=resolve();
         const after=rows.map(visualState),afterSignatures=rows.map(choiceSignature);
-        // Verify that every wanted checkbox changed identically and every unwanted
-        // checkbox stayed at the original baseline. Never assume a click succeeded.
-        const wantedSignatures=afterSignatures.filter((v,i)=>rows[i].want);
-        const verifiedByChange=uniformFresh&&wantedSignatures.length>0&&new Set(wantedSignatures).size===1&&rows.every((x,i)=>x.want?(afterSignatures[i]!==before[i]&&after[i]!==false):(afterSignatures[i]===before[i]&&after[i]!==true));
-        const verifiedExplicit=rows.every((x,i)=>after[i]===x.want);
-        const verifiedPositive=positiveMarker&&rows.filter(x=>x.want).every(x=>visualState(x)===true)&&rows.filter(x=>!x.want).every(x=>visualState(x)!==true)&&afterSignatures.filter((v,i)=>!rows[i].want).every(v=>v!==wantedSignatures[0]);
-        const verified=verifiedExplicit||verifiedByChange||verifiedPositive;
-        log('answer_choice_result',{id:lectureId,initial,after,changed,verified,verifiedByChange,verifiedExplicit,verifiedPositive,afterSignatures});
-        if(!verified)throw Error('Варианты нажаты ('+changed+'), но визуальное состояние выбора не подтверждено. Проверь их вручную');
+        const verified=rows.every((x,i)=>after[i]===x.want);
+        log('answer_choice_result',{id:lectureId,initial,after,changed,verified,verifiedExplicit:verified,afterSignatures,options:rows.map((x,i)=>({text:x.text,want:x.want,actual:after[i]}))});
+        if(!verified)throw Error('Выбор не совпадает с ключом; отправка остановлена');
       }else{
         const selects=deepElements(scope.root,'select').filter(e=>shown(e)&&usable(e));
         if(!selects.length){
@@ -4785,7 +4802,7 @@ const RDCReviewAudit=(()=>{
   }
   async function scan(){
     if(controller)return;controller=new AbortController();const signal=controller.signal;requests=0;run.disabled=true;stop.disabled=false;save.disabled=true;results.replaceChildren();
-    last={schema:'rdc-all-surveys-v1',version:'1.5.40',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
+    last={schema:'rdc-all-surveys-v1',version:'1.5.41',capturedAt:new Date().toISOString(),courses:[],errors:[],complete:false,limitations:['Только обнаруженные дисциплины и видимые ссылки.','Неизвестный статус не означает незавершённость.','Собираются открытые формы без отправки и без значений введённых ответов.','Многостраничные анкеты: только первая доступная страница; остальные отмечаются для ручного просмотра.']};
     const issue=(scope,e)=>last.errors.push({scope,error:clean(e.message||e).slice(0,400)});
     try{
       say('Ищу дисциплины…');let list=[];if(location.pathname.startsWith('/my'))list=courseLinks(document,location.href);else{try{list=courseLinks(await get(origin+'/my/study/',signal),origin+'/my/study/');}catch(e){issue('dashboard',e);}}
